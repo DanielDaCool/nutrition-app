@@ -359,9 +359,6 @@ const Set<String> hebrewModifierWords = {
   'וויסקי',
   'וופל',
   'וופלים',
-  'וודקה',
-  'ויטמין',
-  'ויטמינים',
   'וינגרט',
   'ווק',
   'וידוי',
@@ -370,6 +367,14 @@ const Set<String> hebrewModifierWords = {
 /// Real Hebrew words that are not in the food list. A word here is never
 /// typo-corrected into a food (לימון is not a misspelled רימון).
 const Set<String> hebrewKnownWords = {
+  'פירה',
+  'סופר',
+  'אורן',
+  'ירק',
+  'ירקות',
+  'וודקה',
+  'ויטמין',
+  'ויטמינים',
   'לימון',
   'לימונים',
   'שוקו',
@@ -462,4 +467,18 @@ const Set<String> hebrewKnownWords = {
   'פרוס',
   'קצוץ',
   'טחון',
+};
+
+/// Adjectives and category words that are not a food on their own: "לבן"
+/// (white), "חלבי" (dairy), "שמנת" (cream). Said alone they only ever give a
+/// low-confidence guess; with a food word ("שמנת חמוצה") they count normally.
+const Set<String> hebrewWeakWords = {
+  'לבן',
+  'לבנה',
+  'לבנים',
+  'לבנות',
+  'חלבי',
+  'חלבית',
+  'חלביים',
+  'שמנת',
 };

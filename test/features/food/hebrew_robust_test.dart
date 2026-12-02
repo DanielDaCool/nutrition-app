@@ -249,4 +249,73 @@ void main() {
       expect(_items('אכלתי בארוחת עשר 2 ביצים'), hasLength(1));
     });
   });
+
+  group('review round 2', () {
+    test('a real "and" before a short unknown noun splits', () {
+      for (final t in [
+        'ביצה ומים',
+        'קפה ומים',
+        'ביצה ושום',
+        'ביצה וירק',
+        'ביצה ויין',
+        'ביצה ויטמין',
+        'ביצה וודקה',
+        'ביצה ויין לבן',
+      ]) {
+        expect(parseMealText(t).phrases, hasLength(2), reason: t);
+        expect(_items(t), hasLength(2), reason: t);
+      }
+      expect(_key(_items('ביצה ומים').first), 'egg');
+    });
+
+    test('modifiers still stay whole', () {
+      for (final t in [
+        'גבינה ורודה',
+        'חזה עוף ורוד',
+        'ביצה וופל',
+        'קפה ויסקי',
+        'גלידת וניל',
+      ]) {
+        expect(parseMealText(t).phrases, hasLength(1), reason: t);
+      }
+    });
+
+    test('known words do not typo-match; swap beats substitution', () {
+      for (final w in ['פירה', 'סופר', 'אורן']) {
+        expect(isKnownHebrewWord(w), isTrue, reason: w);
+      }
+      expect(_key(_items('2 פסתה').single), 'pasta');
+      for (final w in ['שקרים', 'אגוזם', 'עגבים']) {
+        for (final m in _engine().matcher.rank(w)) {
+          expect(m.isConfident, isFalse, reason: w);
+        }
+      }
+    });
+
+    test('more number words', () {
+      String t(String s) => translateHebrew(s);
+      expect(t('אחת עשרה ושתים עשרה'), '11 and 12');
+      expect(t('מאה חמישים גרם'), '150 g');
+      expect(t('שלושה שלישים כוס'), '1 cup');
+      expect(t('שלושת רבעים כוס'), '3/4 cup');
+      expect(t('שני שליש כוס'), '2/3 cup');
+    });
+
+    test('a big count of a plural Hebrew food is pieces, not grams', () {
+      final r = _items('20 ביצים').single;
+      expect(r.unit, MeasureUnit.piece);
+      expect(_items('עשרים ביצים').single.unit, MeasureUnit.piece);
+      expect(_items('200 אורז').single.unit, MeasureUnit.gram);
+    });
+
+    test('a bare adjective is never a confident match', () {
+      for (final w in ['לבן', 'חלבי', 'שמנת']) {
+        final r = _engine().matcher.rank(w);
+        for (final m in r) {
+          expect(m.isConfident, isFalse, reason: w);
+        }
+      }
+      expect(_engine().matcher.rank('לחם לבן').first.isConfident, isTrue);
+    });
+  });
 }

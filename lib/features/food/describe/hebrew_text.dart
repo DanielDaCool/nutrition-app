@@ -270,26 +270,26 @@ void _word(String stem, List<String> out) {
     final prefix = stem.substring(0, k);
     if (prefix.split('').any((c) => !_prefixLetters.contains(c))) break;
     final rest = stem.substring(k);
-    if (_function.containsKey(rest) || _foodWords.contains(rest)) {
+    if (_function.containsKey(rest) ||
+        _foodWords.contains(rest) ||
+        (prefix == 'ו' && hebrewKnownWords.contains(rest))) {
       if (prefix.startsWith('ו')) out.add('and');
       _word(rest, out);
       return;
     }
   }
-  // An unknown word glued to "and" after a food word ("ביצים וסשימי"): the
-  // food is a new item, not part of the previous one. Only when it clearly
-  // reads that way: a short remainder ("ורוד", "וופל"), one that starts with
-  // י or ו (loanwords: ויסקי, וודקה) or a known modifier stays whole, because
-  // an unmatched whole phrase the user can fix beats a phantom row.
-  if (stem.startsWith('ו') && stem.length >= 5 && out.isNotEmpty) {
+  // An unknown word glued to "and" after a food word ("ביצים וסשימי", "ביצה
+  // ומים"): the food is a new item, not part of the previous one. A dropped
+  // item is worse than a phantom row, so when ambiguous this splits; only
+  // the never-split modifiers ("ורוד", "וופל", "ויסקי": see
+  // hebrewModifierWords) and words under 4 letters stay whole.
+  if (stem.startsWith('ו') && stem.length >= 4 && out.isNotEmpty) {
     final prev = out.last;
     final rest = stem.substring(1);
-    if (hasHebrew(prev) &&
-        !hebrewModifierWords.contains(rest) &&
-        !'יו'.contains(rest[0])) {
-      out
-        ..add('and')
-        ..add(rest);
+    if (hasHebrew(prev) && !hebrewModifierWords.contains(rest)) {
+      out.add('and');
+      // "וודקה" / "ויטמין" are the whole word after the "and".
+      out.add(hebrewKnownWords.contains(stem) ? stem : rest);
       return;
     }
   }
@@ -371,7 +371,12 @@ _Part? _part(List<String> t, int i, {required bool vav}) {
   var end = first.end;
   var kind = first.kind;
   while (kind == _Kind.hundreds || kind == _Kind.tens) {
-    final next = _part(t, end, vav: true);
+    var next = _part(t, end, vav: true);
+    // "מאה חמישים": hundreds and tens may follow without the "and".
+    if (next == null && kind == _Kind.hundreds) {
+      final bare = _part(t, end, vav: false);
+      if (bare != null && bare.kind == _Kind.tens) next = bare;
+    }
     if (next == null) break;
     final ok = kind == _Kind.hundreds
         ? next.kind != _Kind.hundreds
@@ -400,15 +405,22 @@ List<(String, String)> _foldNumbers(List<(String, String)> entries) {
       return end;
     }
 
-    final d = _digitWords[stems[i]];
-    if (d != null &&
-        i + 1 < stems.length &&
-        entries[i].$2.isEmpty &&
-        (stems[i + 1] == 'שלישים' || stems[i + 1] == 'רבעים')) {
-      final den = stems[i + 1] == 'שלישים' ? 3 : 4;
-      out.add(('$d/$den', entries[i + 1].$2));
+    final fr = _readFraction(stems, i);
+    if (fr != null && entries[i].$2.isEmpty) {
+      out.add((fr.text, entries[i + 1].$2));
       i += 2;
       continue;
+    }
+    // "אחת עשרה ושתים עשרה": a teen glued to "and" is its own number.
+    if (i > 0 && stems[i].startsWith('ו')) {
+      final t = _part(stems, i, vav: true);
+      if (t != null && t.kind == _Kind.teen && limit(t.end) == t.end) {
+        out
+          ..add(('and', ''))
+          ..add(('${t.value}', entries[t.end - 1].$2));
+        i = t.end;
+        continue;
+      }
     }
     final n = _readNumber(stems, i);
     if (n != null) {
@@ -423,6 +435,32 @@ List<(String, String)> _foldNumbers(List<(String, String)> entries) {
     i++;
   }
   return out;
+}
+
+const Map<String, int> _constructDigits = {
+  'שלושת': 3,
+  'ארבעת': 4,
+  'חמשת': 5,
+  'שמונת': 8,
+  'תשעת': 9,
+  'שבעת': 7,
+  'ששת': 6,
+};
+
+/// "שלושה רבעים" -> 3/4, "שלושת רבעים" -> 3/4, "שני שליש" -> 2/3,
+/// "שלושה שלישים" -> 1 (3/3). Two words at [i].
+({String text})? _readFraction(List<String> stems, int i) {
+  if (i + 1 >= stems.length) return null;
+  final d = _digitWords[stems[i]] ?? _constructDigits[stems[i]];
+  if (d == null) return null;
+  final den = switch (stems[i + 1]) {
+    'שלישים' || 'שליש' => 3,
+    'רבעים' || 'רבע' => 4,
+    _ => 0,
+  };
+  if (den == 0) return null;
+  if (d == den) return (text: '1');
+  return (text: '$d/$den');
 }
 
 const _powderUnits = {'g', 'kg', 'scoop', 'scoops', 'tbsp', 'tsp', 'serving'};

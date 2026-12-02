@@ -209,14 +209,16 @@ class FoodMatcher {
     // "וניל" alone is a flavor, not ice cream.
     if (words.every(hebrewModifierWords.contains)) return 0;
     var best = 0.0;
-    var fuzzy = false;
+    var swap = false;
+    var fuzzy = words.every(hebrewWeakWords.contains);
     for (var i = 0; i < c.targets.length; i++) {
       final t = c.targets[i];
       // The brand counts toward what was said, not against the name.
       final o = _overlap(words, t.words, i == 0 ? c.brand : const []);
       if (o.score > best) {
         best = o.score;
-        fuzzy = o.fuzzy;
+        fuzzy = o.fuzzy || words.every(hebrewWeakWords.contains);
+        swap = o.swap;
       }
     }
     if (best == 0) return 0;
@@ -239,21 +241,25 @@ class FoodMatcher {
     if (cand.lastUsedAt != null) best += 0.04;
     // A Hebrew typo fix is a guess: never confident enough to skip the
     // "best guess, tap to change" hint.
-    if (fuzzy) best = math.min(best, confidentScore - 0.02);
+    // A swapped-letter typo ranks just above a wrong-letter one.
+    if (fuzzy) {
+      best = math.min(best, confidentScore - (swap ? 0.02 : 0.03));
+    }
     return best;
   }
 
   /// 0..1: how much of what was said is in [target] (recall, weighted 3/4)
   /// and how much of [target] was said (precision, 1/4).
-  static ({double score, bool fuzzy}) _overlap(
+  static ({double score, bool fuzzy, bool swap}) _overlap(
     List<String> said,
     List<String> target,
     List<String> brand,
   ) {
-    if (target.isEmpty) return (score: 0, fuzzy: false);
+    if (target.isEmpty) return (score: 0, fuzzy: false, swap: false);
     var matched = 0.0;
     var targetHits = 0.0;
     var fuzzy = false;
+    var swap = true;
     for (final w in said) {
       var m = 0.0;
       var inTarget = false;
@@ -272,13 +278,16 @@ class FoodMatcher {
         }
       }
       matched += m;
-      if (m == hebrewTypoScore) fuzzy = true;
+      if (m >= hebrewTypoScore && m < 0.8) {
+        fuzzy = true;
+        if (m == hebrewTypoScore) swap = false;
+      }
       if (inTarget) targetHits += m;
     }
-    if (matched == 0) return (score: 0, fuzzy: false);
+    if (matched == 0) return (score: 0, fuzzy: false, swap: false);
     final recall = matched / said.length;
     final precision = math.min(1.0, targetHits / target.length);
-    return (score: 0.75 * recall + 0.25 * precision, fuzzy: fuzzy);
+    return (score: 0.75 * recall + 0.25 * precision, fuzzy: fuzzy, swap: swap);
   }
 
   /// 1 for the same word, 0.8 for a prefix being typed ("cott") or a small
@@ -289,7 +298,10 @@ class FoodMatcher {
     // שוקולד), so only a guarded typo check applies (see isHebrewTypoOf);
     // the aliases list the real forms.
     if (hasHebrew(said) || hasHebrew(word)) {
-      return isHebrewTypoOf(said, word) ? hebrewTypoScore : 0;
+      if (!isHebrewTypoOf(said, word)) return 0;
+      // A swap or a same-sounding letter ("פסתה" for "פסטה") is a likelier
+      // slip than a wrong letter ("פיתה"), so it wins a tie between foods.
+      return hebrewTypoScore + (_isSlip(said, word) ? 0.05 : 0);
     }
     if (said.length >= 3 && word.startsWith(said)) return 0.8;
     if (said.length >= 5 && word.length >= 4) {
@@ -300,6 +312,26 @@ class FoodMatcher {
       }
     }
     return 0;
+  }
+
+  static const _homophones = {'טת', 'תט', 'כק', 'קכ', 'אע', 'עא'};
+
+  /// A likelier slip than a random wrong letter: two neighbors swapped, or
+  /// one letter replaced by a letter that sounds the same (ט/ת, כ/ק, א/ע).
+  static bool _isSlip(String a, String b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] == b[i]) continue;
+      if (_homophones.contains(a[i] + b[i]) &&
+          a.substring(i + 1) == b.substring(i + 1)) {
+        return true;
+      }
+      return i + 1 < a.length &&
+          a[i] == b[i + 1] &&
+          a[i + 1] == b[i] &&
+          a.substring(i + 2) == b.substring(i + 2);
+    }
+    return false;
   }
 
   /// Levenshtein distance, giving up once it exceeds [limit].
