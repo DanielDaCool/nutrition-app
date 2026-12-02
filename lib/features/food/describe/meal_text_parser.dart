@@ -452,7 +452,7 @@ final _tokenEdge = RegExp(r"^[.'\-/]+|[.'\-/]+$");
 /// holds neither food words nor an amount (e.g. "and", "i had").
 ParsedPhrase? parsePhrase(String phrase) {
   final original = untranslateHebrew(
-    phrase.trim().replaceAll(RegExp(r'\s+'), ' '),
+    translateHebrew(phrase).trim().replaceAll(RegExp(r'\s+'), ' '),
   );
   final tokens = [
     for (final raw in _normalize(phrase).split(RegExp(r'\s+')))

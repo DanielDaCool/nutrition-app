@@ -114,6 +114,10 @@ class FoodMatch {
       'FoodMatch(${candidate.name}, ${score.toStringAsFixed(3)})';
 }
 
+/// Score of a Hebrew word matched through the typo check; lower than an exact
+/// word (1) and than an English typo (0.8).
+const double hebrewTypoScore = 0.7;
+
 class _Target {
   _Target(this.words, this.percents);
 
@@ -202,12 +206,18 @@ class FoodMatcher {
 
   static double _score(List<String> words, Set<String> percents, _Indexed c) {
     if (words.isEmpty) return 0;
+    // "וניל" alone is a flavor, not ice cream.
+    if (words.every(hebrewModifierWords.contains)) return 0;
     var best = 0.0;
+    var fuzzy = false;
     for (var i = 0; i < c.targets.length; i++) {
       final t = c.targets[i];
       // The brand counts toward what was said, not against the name.
-      final s = _overlap(words, t.words, i == 0 ? c.brand : const []);
-      if (s > best) best = s;
+      final o = _overlap(words, t.words, i == 0 ? c.brand : const []);
+      if (o.score > best) {
+        best = o.score;
+        fuzzy = o.fuzzy;
+      }
     }
     if (best == 0) return 0;
 
@@ -227,19 +237,23 @@ class FoodMatcher {
     if (cand.isFavorite) best += 0.06;
     if (cand.isOwn) best += 0.05;
     if (cand.lastUsedAt != null) best += 0.04;
+    // A Hebrew typo fix is a guess: never confident enough to skip the
+    // "best guess, tap to change" hint.
+    if (fuzzy) best = math.min(best, confidentScore - 0.02);
     return best;
   }
 
   /// 0..1: how much of what was said is in [target] (recall, weighted 3/4)
   /// and how much of [target] was said (precision, 1/4).
-  static double _overlap(
+  static ({double score, bool fuzzy}) _overlap(
     List<String> said,
     List<String> target,
     List<String> brand,
   ) {
-    if (target.isEmpty) return 0;
+    if (target.isEmpty) return (score: 0, fuzzy: false);
     var matched = 0.0;
     var targetHits = 0.0;
+    var fuzzy = false;
     for (final w in said) {
       var m = 0.0;
       var inTarget = false;
@@ -258,12 +272,13 @@ class FoodMatcher {
         }
       }
       matched += m;
+      if (m == hebrewTypoScore) fuzzy = true;
       if (inTarget) targetHits += m;
     }
-    if (matched == 0) return 0;
+    if (matched == 0) return (score: 0, fuzzy: false);
     final recall = matched / said.length;
     final precision = math.min(1.0, targetHits / target.length);
-    return 0.75 * recall + 0.25 * precision;
+    return (score: 0.75 * recall + 0.25 * precision, fuzzy: fuzzy);
   }
 
   /// 1 for the same word, 0.8 for a prefix being typed ("cott") or a small
@@ -271,8 +286,11 @@ class FoodMatcher {
   static double _wordMatch(String said, String word) {
     if (said == word) return 1;
     // Hebrew words are short and close to each other (לימון / רימון, שוקו /
-    // שוקולד), so only an exact word counts; the aliases list the forms.
-    if (hasHebrew(said) || hasHebrew(word)) return 0;
+    // שוקולד), so only a guarded typo check applies (see isHebrewTypoOf);
+    // the aliases list the real forms.
+    if (hasHebrew(said) || hasHebrew(word)) {
+      return isHebrewTypoOf(said, word) ? hebrewTypoScore : 0;
+    }
     if (said.length >= 3 && word.startsWith(said)) return 0.8;
     if (said.length >= 5 && word.length >= 4) {
       final maxEdits = said.length >= 8 ? 2 : 1;

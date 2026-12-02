@@ -22,6 +22,8 @@ const Map<String, String> _numbers = {
   'שני': '2',
   'שתי': '2',
   'שניים': '2',
+  'שנים': '2',
+  'שתים': '2',
   'שתיים': '2',
   'שלוש': '3',
   'שלושה': '3',
@@ -39,6 +41,15 @@ const Map<String, String> _numbers = {
   'עשר': '10',
   'עשרה': '10',
   'עשרים': '20',
+  'שלושים': '30',
+  'ארבעים': '40',
+  'חמישים': '50',
+  'שישים': '60',
+  'שבעים': '70',
+  'שמונים': '80',
+  'תשעים': '90',
+  'מאה': '100',
+  'מאתיים': '200',
   'שליש': '1/3',
   'תריסר': 'dozen',
   'חצי': 'half',
@@ -167,7 +178,7 @@ final _digitThenLetter = RegExp('(?<=\\d)(?=[$_letters])');
 final _letterThenDigit = RegExp('(?<=[$_letters])(?=\\d)');
 final _mealWord = RegExp(
   '(?<![$_letters])[בלמ]?\u05D0\u05E8\u05D5\u05D7\u05EA\\s+\u05D4?'
-  '(?:בוקר|צהריים|צהרים|ערב|ביניים)(?![$_letters])',
+  '(?:בוקר|צהריים|צהרים|ערב|ביניים|ילדים|עשר)(?![$_letters])',
 );
 final _trailingPunct = RegExp(r'^(.*?)([,;.!?]+)$');
 
@@ -198,17 +209,17 @@ String _preClean(String text) {
 /// ופרוסת לחם" -> "2 ביצים and slice לחם"). Text without Hebrew is returned
 /// unchanged, and translating twice gives the same result as once.
 String translateHebrew(String text) {
-  if (!hasHebrew(text)) return text;
+  if (!hasHebrew(text)) return text.replaceAll(_invisible, '');
   return [for (final line in _preClean(text).split('\n')) _line(line)]
       .join('\n');
 }
 
 String _line(String line) {
-  final out = <String>[];
+  final entries = <(String, String)>[];
   for (final tok in line.split(RegExp(r'[ \t]+'))) {
     if (tok.isEmpty) continue;
     if (!hasHebrew(tok)) {
-      out.add(tok);
+      entries.add((tok, ''));
       continue;
     }
     var stem = tok;
@@ -218,11 +229,20 @@ String _line(String line) {
       stem = m[1]!;
       punct = m[2]!;
     }
-    _word(stem, out);
+    entries.add((stem, punct));
+  }
+  final out = <String>[];
+  for (final (stem, punct) in _foldNumbers(entries)) {
+    if (!hasHebrew(stem)) {
+      out.add(stem);
+    } else {
+      _word(stem, out);
+    }
     for (final p in punct.split('')) {
       out.add(p);
     }
   }
+  _proteinPowder(out);
   _foldHalves(out);
   return out.join(' ');
 }
@@ -239,7 +259,9 @@ void _word(String stem, List<String> out) {
     if (mapped.isNotEmpty) out.add(mapped);
     return;
   }
-  if (_foodWords.contains(stem) || !RegExp('^[$_letters]+\$').hasMatch(stem)) {
+  if (_foodWords.contains(stem) ||
+      hebrewModifierWords.contains(stem) ||
+      !RegExp('^[$_letters]+\$').hasMatch(stem)) {
     out.add(stem);
     return;
   }
@@ -255,17 +277,242 @@ void _word(String stem, List<String> out) {
     }
   }
   // An unknown word glued to "and" after a food word ("ביצים וסשימי"): the
-  // food is a new item, not part of the previous one.
-  if (stem.startsWith('ו') && stem.length >= 4 && out.isNotEmpty) {
+  // food is a new item, not part of the previous one. Only when it clearly
+  // reads that way: a short remainder ("ורוד", "וופל"), one that starts with
+  // י or ו (loanwords: ויסקי, וודקה) or a known modifier stays whole, because
+  // an unmatched whole phrase the user can fix beats a phantom row.
+  if (stem.startsWith('ו') && stem.length >= 5 && out.isNotEmpty) {
     final prev = out.last;
-    if (hasHebrew(prev)) {
+    final rest = stem.substring(1);
+    if (hasHebrew(prev) &&
+        !hebrewModifierWords.contains(rest) &&
+        !'יו'.contains(rest[0])) {
       out
         ..add('and')
-        ..add(stem.substring(1));
+        ..add(rest);
       return;
     }
   }
   out.add(stem);
+}
+
+// ------------------------------------------------------------ number words
+
+const Map<String, int> _digitWords = {
+  'אחד': 1,
+  'אחת': 1,
+  'שני': 2,
+  'שתי': 2,
+  'שניים': 2,
+  'שתיים': 2,
+  'שנים': 2,
+  'שתים': 2,
+  'שלוש': 3,
+  'שלושה': 3,
+  'ארבע': 4,
+  'ארבעה': 4,
+  'חמש': 5,
+  'חמישה': 5,
+  'שש': 6,
+  'שישה': 6,
+  'שבע': 7,
+  'שבעה': 7,
+  'שמונה': 8,
+  'תשע': 9,
+  'תשעה': 9,
+};
+
+const Map<String, int> _tensWords = {
+  'עשרים': 20,
+  'שלושים': 30,
+  'ארבעים': 40,
+  'חמישים': 50,
+  'שישים': 60,
+  'שבעים': 70,
+  'שמונים': 80,
+  'תשעים': 90,
+};
+
+enum _Kind { unit, ten, teen, tens, hundreds }
+
+typedef _Part = ({int value, int end, _Kind kind});
+
+/// One number word group at [i]: "חמש", "עשר", "שלוש עשרה", "עשרים",
+/// "מאה", "מאתיים", "שלוש מאות". With [vav] the word must carry the "and"
+/// prefix ("וחמש"), which is stripped.
+_Part? _part(List<String> t, int i, {required bool vav}) {
+  if (i >= t.length) return null;
+  var w = t[i];
+  if (vav) {
+    if (!w.startsWith('ו')) return null;
+    w = w.substring(1);
+  }
+  if (w == 'מאה') return (value: 100, end: i + 1, kind: _Kind.hundreds);
+  if (w == 'מאתיים') return (value: 200, end: i + 1, kind: _Kind.hundreds);
+  final tens = _tensWords[w];
+  if (tens != null) return (value: tens, end: i + 1, kind: _Kind.tens);
+  if (w == 'עשר' || w == 'עשרה') {
+    return (value: 10, end: i + 1, kind: _Kind.ten);
+  }
+  final d = _digitWords[w];
+  if (d == null) return null;
+  final next = i + 1 < t.length ? t[i + 1] : '';
+  if (next == 'עשר' || next == 'עשרה') {
+    return (value: 10 + d, end: i + 2, kind: _Kind.teen);
+  }
+  if (next == 'מאות') return (value: d * 100, end: i + 2, kind: _Kind.hundreds);
+  return (value: d, end: i + 1, kind: _Kind.unit);
+}
+
+({int value, int end})? _readNumber(List<String> t, int i) {
+  final first = _part(t, i, vav: false);
+  if (first == null) return null;
+  var total = first.value;
+  var end = first.end;
+  var kind = first.kind;
+  while (kind == _Kind.hundreds || kind == _Kind.tens) {
+    final next = _part(t, end, vav: true);
+    if (next == null) break;
+    final ok = kind == _Kind.hundreds
+        ? next.kind != _Kind.hundreds
+        : next.kind == _Kind.unit;
+    if (!ok) break;
+    total += next.value;
+    end = next.end;
+    kind = next.kind;
+  }
+  return (value: total, end: end);
+}
+
+/// Folds multi-word numbers into one token: "אחת עשרה" -> "11", "עשרים
+/// וחמש" -> "25", "שלוש מאות" -> "300", "שלושה רבעים" -> "3/4". A lone
+/// small number word is left to the single-word table.
+List<(String, String)> _foldNumbers(List<(String, String)> entries) {
+  final stems = [for (final e in entries) e.$1];
+  final out = <(String, String)>[];
+  var i = 0;
+  while (i < entries.length) {
+    // A word with trailing punctuation ends a number.
+    int limit(int end) {
+      for (var k = i; k < end - 1; k++) {
+        if (entries[k].$2.isNotEmpty) return k + 1;
+      }
+      return end;
+    }
+
+    final d = _digitWords[stems[i]];
+    if (d != null &&
+        i + 1 < stems.length &&
+        entries[i].$2.isEmpty &&
+        (stems[i + 1] == 'שלישים' || stems[i + 1] == 'רבעים')) {
+      final den = stems[i + 1] == 'שלישים' ? 3 : 4;
+      out.add(('$d/$den', entries[i + 1].$2));
+      i += 2;
+      continue;
+    }
+    final n = _readNumber(stems, i);
+    if (n != null) {
+      final end = limit(n.end);
+      if (end == n.end && (end - i >= 2 || n.value >= 20)) {
+        out.add(('${n.value}', entries[end - 1].$2));
+        i = end;
+        continue;
+      }
+    }
+    out.add(entries[i]);
+    i++;
+  }
+  return out;
+}
+
+const _powderUnits = {'g', 'kg', 'scoop', 'scoops', 'tbsp', 'tsp', 'serving'};
+
+/// "30 גרם חלבון" and "סקופ חלבון" are protein powder; a bare "חלבון" or
+/// "2 חלבונים" stays egg white.
+void _proteinPowder(List<String> t) {
+  for (var i = 1; i < t.length; i++) {
+    if (t[i] != 'חלבון') continue;
+    final prev = t[i - 1];
+    final next = i + 1 < t.length ? t[i + 1] : '';
+    if (next == 'ביצה' || next == 'ביצים') continue;
+    final bigCount = _isDigits(prev) && int.parse(prev) >= 20;
+    if (_powderUnits.contains(prev) || bigCount) {
+      t.replaceRange(i, i + 1, ['אבקת', 'חלבון']);
+      i++;
+    }
+  }
+}
+
+// ------------------------------------------------------------- typo check
+
+/// True when [w] is a Hebrew word the app knows: a food word, a function
+/// word, a modifier or a common word that is not a food.
+bool isKnownHebrewWord(String w) =>
+    _foodWords.contains(w) ||
+    _function.containsKey(w) ||
+    hebrewModifierWords.contains(w) ||
+    hebrewKnownWords.contains(w);
+
+/// Edit distance counting a swap of two neighbors as one edit; gives up
+/// once it exceeds [limit].
+int hebrewEditDistance(String a, String b, int limit) {
+  if ((a.length - b.length).abs() > limit) return limit + 1;
+  var prev2 = List<int>.filled(b.length + 1, 0);
+  var prev = List<int>.generate(b.length + 1, (j) => j);
+  for (var i = 1; i <= a.length; i++) {
+    final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
+    var rowMin = i;
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
+      var v = [
+        cur[j - 1] + 1,
+        prev[j] + 1,
+        prev[j - 1] + cost,
+      ].reduce((x, y) => x < y ? x : y);
+      if (i > 1 &&
+          j > 1 &&
+          a.codeUnitAt(i - 1) == b.codeUnitAt(j - 2) &&
+          a.codeUnitAt(i - 2) == b.codeUnitAt(j - 1) &&
+          prev2[j - 2] + 1 < v) {
+        v = prev2[j - 2] + 1;
+      }
+      cur[j] = v;
+      if (v < rowMin) rowMin = v;
+    }
+    if (rowMin > limit) return limit + 1;
+    prev2 = prev;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/// Whether the typed word [said] is a likely typo of the food word [word].
+/// Guarded, because Hebrew words are short and close to each other: both
+/// need 4+ letters, one edit (a swap counts as one; two edits only for 5+
+/// letters that share the first two), and a word the app already knows
+/// (לימון, שוקו, שוקולד) is never "corrected" into another.
+bool isHebrewTypoOf(String said, String word) {
+  if (said == word || said.length < 4 || word.length < 4) return false;
+  if (!RegExp('^[$_letters]+\$').hasMatch(said)) return false;
+  if (isKnownHebrewWord(said)) return false;
+  final d = hebrewEditDistance(said, word, 2);
+  if (d <= 1) return true;
+  return d == 2 &&
+      said.length >= 5 &&
+      word.length >= 5 &&
+      said.substring(0, 2) == word.substring(0, 2);
+}
+
+/// True when the first strong letter of [text] is Hebrew (or Arabic), so a
+/// text field should flow right to left.
+bool startsRtl(String text) {
+  for (final r in text.runes) {
+    if ((r >= 0x0590 && r <= 0x08FF) || (r >= 0xFB1D && r <= 0xFDFF)) {
+      return true;
+    }
+    if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A)) return false;
+  }
+  return false;
 }
 
 /// "2 and half" (from "2 וחצי") -> "2 1/2"; "cup and half" -> "1 1/2 cup";
@@ -341,10 +588,39 @@ const Map<String, String> _back = {
   'plus': 'פלוס',
 };
 
+const Map<String, String> _backPlural = {
+  'tbsp': 'כפות',
+  'tsp': 'כפיות',
+  'cup': 'כוסות',
+  'slice': 'פרוסות',
+  'piece': 'יחידות',
+  'serving': 'מנות',
+  'bowl': 'קערות',
+  'plate': 'צלחות',
+  'handful': 'חופנים',
+  'can': 'קופסאות',
+  'scoop': 'סקופים',
+};
+
+/// Hebrew label of [unitToken] (an English unit token such as "tbsp") for
+/// [quantity]: plural from 2 up ("כפות"), singular otherwise. Null when the
+/// token has no Hebrew form.
+String? hebrewUnitLabel(String unitToken, double quantity) => quantity > 1
+    ? (_backPlural[unitToken] ?? _back[unitToken])
+    : _back[unitToken];
+
 /// Turns the English tokens [translateHebrew] wrote back into Hebrew, so a
-/// phrase can be shown the way the user typed it. Text without Hebrew is
-/// returned unchanged.
+/// phrase can be shown the way the user typed it ("2 tbsp" -> "2 כפות").
+/// Text without Hebrew is returned unchanged.
 String untranslateHebrew(String text) {
   if (!hasHebrew(text)) return text;
-  return text.split(' ').map((w) => _back[w] ?? w).join(' ');
+  final words = text.split(' ');
+  for (var i = 0; i < words.length; i++) {
+    final w = words[i];
+    final n = i > 0 ? double.tryParse(words[i - 1]) : null;
+    words[i] = n != null && n > 1 && _backPlural.containsKey(w)
+        ? _backPlural[w]!
+        : _back[w] ?? w;
+  }
+  return words.join(' ');
 }

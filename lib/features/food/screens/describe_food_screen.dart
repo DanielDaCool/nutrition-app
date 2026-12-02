@@ -17,6 +17,8 @@ import '../describe/builtin_foods.dart';
 import '../describe/describe_engine.dart';
 import '../describe/describe_memory.dart';
 import '../describe/food_matcher.dart';
+import '../describe/hebrew_foods.dart';
+import '../describe/hebrew_text.dart';
 import '../describe/meal_text_parser.dart';
 import '../describe/unit_weights.dart';
 import '../food_providers.dart';
@@ -119,6 +121,7 @@ class _DescribeFoodScreenState extends ConsumerState<DescribeFoodScreen> {
   String _parsedText = '';
   final _edits = <String, _Edit>{};
   bool _saving = false;
+  bool _rtl = false;
 
   // Parse cache: re-parse only when the text or the engine changes.
   DescribeEngine? _engineUsed;
@@ -133,6 +136,7 @@ class _DescribeFoodScreenState extends ConsumerState<DescribeFoodScreen> {
   }
 
   void _onTextChanged(String text) {
+    _setDirection(text);
     _debounce?.cancel();
     if (text.trim().isEmpty) {
       setState(() => _parsedText = '');
@@ -143,7 +147,14 @@ class _DescribeFoodScreenState extends ConsumerState<DescribeFoodScreen> {
     });
   }
 
+  /// The field flows right to left while the first strong letter is Hebrew.
+  void _setDirection(String text) {
+    final rtl = startsRtl(text);
+    if (rtl != _rtl) setState(() => _rtl = rtl);
+  }
+
   void _useExample(String text) {
+    _setDirection(text);
     _text.text = text;
     _text.selection = TextSelection.collapsed(offset: text.length);
     _debounce?.cancel();
@@ -363,6 +374,7 @@ class _DescribeFoodScreenState extends ConsumerState<DescribeFoodScreen> {
             child: TextField(
               key: const Key('describe-field'),
               controller: _text,
+              textDirection: _rtl ? TextDirection.rtl : TextDirection.ltr,
               autofocus: true,
               minLines: 2,
               maxLines: 5,
@@ -479,8 +491,25 @@ class _DescribeFoodScreenState extends ConsumerState<DescribeFoodScreen> {
 String _capitalize(String s) =>
     s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
 
-/// "5 tbsp", "2 eggs" style amount; "portion" when nothing was said.
-String _amountLabel(double quantity, MeasureUnit? unit) {
+/// The name to show for [food] next to [phrase] (what the user typed): the
+/// Hebrew name of an untouched built-in food when the phrase is Hebrew, else
+/// the stored name. Display only; nothing saved changes.
+String describedFoodName(FoodCandidate food, String phrase) {
+  final key = food.builtinKey;
+  if (key == null || !hasHebrew(phrase)) return food.name;
+  final builtin = builtinByKey(key);
+  if (builtin == null || builtin.name != food.name) return food.name;
+  return hebrewNames[key] ?? food.name;
+}
+
+/// "5 tbsp", "2 eggs" style amount; "portion" when nothing was said. In
+/// Hebrew ([hebrew]) the unit is spelled out ("2 כפות").
+String _amountLabel(double quantity, MeasureUnit? unit, {bool hebrew = false}) {
+  if (hebrew && unit != null && unit != MeasureUnit.gram) {
+    final token = unit == MeasureUnit.piece ? 'piece' : unit.label(1);
+    final word = hebrewUnitLabel(token, quantity);
+    if (word != null) return '${fmtNum(quantity, decimals: 2)} $word';
+  }
   if (unit == null) return '1 portion';
   if (unit == MeasureUnit.gram) return '${fmtNum(quantity)} g';
   if (unit == MeasureUnit.piece) {
@@ -616,7 +645,12 @@ class _ItemCard extends StatelessWidget {
                       child: Text.rich(
                         TextSpan(
                           children: [
-                            TextSpan(text: food.name),
+                            TextSpan(
+                              text: describedFoodName(
+                                food,
+                                row.item.originalText,
+                              ),
+                            ),
                             WidgetSpan(
                               alignment: PlaceholderAlignment.middle,
                               child: Icon(
@@ -649,7 +683,7 @@ class _ItemCard extends StatelessWidget {
                   label: Text(
                     row.unit == MeasureUnit.gram
                         ? '${fmtNum(row.grams ?? 0)} g'
-                        : '${_amountLabel(row.quantity, row.unit)} · '
+                        : '${_amountLabel(row.quantity, row.unit, hebrew: hasHebrew(row.item.originalText))} · '
                               '${fmtNum(row.grams ?? 0)} g',
                   ),
                   onPressed: onEditAmount,
@@ -917,7 +951,12 @@ class _FoodPickerSheetState extends State<_FoodPickerSheet> {
                         final c = matches[i].candidate;
                         final selected = c.key == widget.current?.key;
                         return ListTile(
-                          title: Text(c.name),
+                          title: Text(
+                            describedFoodName(
+                              c,
+                              '${widget.phrase} ${_query.text}',
+                            ),
+                          ),
                           subtitle: Text(_candidateSubtitle(c)),
                           trailing: selected ? const Icon(Icons.check) : null,
                           selected: selected,
