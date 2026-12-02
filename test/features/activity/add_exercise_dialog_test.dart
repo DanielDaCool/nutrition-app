@@ -169,10 +169,7 @@ void main() {
       expect(find.text('Enter distance or speed'), findsOneWidget);
       expect(find.text('Enter calories'), findsOneWidget);
 
-      await tester.enterText(
-        find.byKey(const Key('exerciseSpeedField')),
-        '5',
-      );
+      await tester.enterText(find.byKey(const Key('exerciseSpeedField')), '5');
       await tester.pumpAndSettle();
 
       expect(fieldText(tester, 'exerciseDistanceField'), '2.5');

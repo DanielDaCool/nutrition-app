@@ -38,6 +38,8 @@ const Map<String, String> _numbers = {
   'תשעה': '9',
   'עשר': '10',
   'עשרה': '10',
+  'עשרים': '20',
+  'שליש': '1/3',
   'תריסר': 'dozen',
   'חצי': 'half',
   'רבע': 'quarter',
@@ -81,6 +83,8 @@ const Map<String, String> _units = {
   'קופסה': 'can',
   'קופסת': 'can',
   'פחית': 'can',
+  'פחיות': 'cans',
+  'קופסאות': 'cans',
   'סקופ': 'scoop',
 };
 
@@ -135,6 +139,17 @@ const _prefixLetters = 'והבלמשכ';
 
 // ---------------------------------------------------------------- pre-pass
 
+// Bidi marks and zero-width characters, which the text may carry from an RTL
+// keyboard or a paste; they would otherwise stick to a word.
+final _invisible = RegExp(
+  '[\u200B-\u200F\u061C\u202A-\u202E\u2066-\u2069\uFEFF]',
+);
+final _unicodeSpace = RegExp(
+  '[\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]',
+);
+// A comma or semicolon glued to a word; not the comma inside "1,5".
+final _gluedComma = RegExp('(?<!\\d),|,(?!\\d)|;');
+
 final _niqqud = RegExp('[\u0591-\u05BD\u05BF-\u05C7]');
 final _betweenQuotes = RegExp(
   '(?<=[$_letters])["\u05F4\u201C\u201D\'\u05F3\u2019](?=[$_letters])',
@@ -144,7 +159,7 @@ final _trailingGeresh = RegExp(
 );
 final _percentWord = RegExp('(\\d)\\s*\u05D0\u05D7\u05D5\u05D6');
 final _andBeforeDigit = RegExp('(?<![$_letters])\u05D5-?(?=\\d)');
-final _prefixBeforeDigit = RegExp('(?<![$_letters\\d])[בלמשכה]-(?=\\d)');
+final _prefixBeforeDigit = RegExp('(?<![$_letters\\d])[בלמשכה]-?(?=\\d)');
 final _prefixHyphen = RegExp(
   '(?<![$_letters])([$_prefixLetters])-(?=[$_letters])',
 );
@@ -157,11 +172,16 @@ final _mealWord = RegExp(
 final _trailingPunct = RegExp(r'^(.*?)([,;.!?]+)$');
 
 String _preClean(String text) {
-  var t = text.replaceAll('\u05BE', '-').replaceAll(_niqqud, '');
+  var t = text
+      .replaceAll(_invisible, '')
+      .replaceAll(_unicodeSpace, ' ')
+      .replaceAll('\u05BE', '-')
+      .replaceAll(_niqqud, '');
   t = t
       .replaceAll(_betweenQuotes, '')
       .replaceAll(_trailingGeresh, '')
       .replaceAll(RegExp(r'[()\[\]{}":]'), ' ')
+      .replaceAllMapped(_gluedComma, (m) => ' ${m[0]} ')
       .replaceAllMapped(_percentWord, (m) => '${m[1]}%')
       .replaceAll(_andBeforeDigit, ' and ')
       .replaceAll(_prefixBeforeDigit, ' ')
@@ -234,6 +254,17 @@ void _word(String stem, List<String> out) {
       return;
     }
   }
+  // An unknown word glued to "and" after a food word ("ביצים וסשימי"): the
+  // food is a new item, not part of the previous one.
+  if (stem.startsWith('ו') && stem.length >= 4 && out.isNotEmpty) {
+    final prev = out.last;
+    if (hasHebrew(prev)) {
+      out
+        ..add('and')
+        ..add(stem.substring(1));
+      return;
+    }
+  }
   out.add(stem);
 }
 
@@ -253,9 +284,31 @@ void _foldHalves(List<String> t) {
         t.replaceRange(i, i + 2, []);
         t.insert(i - 1, '1 1/2');
       }
+    } else if (hasHebrew(prev) &&
+        (i + 2 >= t.length ||
+            (!hasHebrew(t[i + 2]) && !_unitTokens.contains(t[i + 2])))) {
+      // "ביצה וחצי" -> 1.5 eggs, "3 ביצים וחצי" -> 3.5 eggs.
+      var start = i - 1;
+      while (start > 0 && !_isBoundary(t[start - 1])) {
+        start--;
+      }
+      final phrase = t.sublist(start, i);
+      final count = _isDigits(phrase.first) ? int.parse(phrase.first) : null;
+      if (count != null && !phrase.skip(1).any(_hasNumber)) {
+        t.replaceRange(i, i + 2, []);
+        t[start] = '$count.5';
+      } else if (count == null && !phrase.any(_hasNumber)) {
+        t.replaceRange(i, i + 2, []);
+        t.insert(start, '1.5');
+      }
     }
   }
 }
+
+bool _isBoundary(String tok) =>
+    const {'and', 'with', 'plus', ',', ';', '.'}.contains(tok);
+
+bool _hasNumber(String tok) => RegExp(r'\d').hasMatch(tok) || tok == 'half';
 
 // ------------------------------------------------------------------ display
 
@@ -278,6 +331,7 @@ const Map<String, String> _back = {
   'plate': 'צלחת',
   'handful': 'חופן',
   'can': 'קופסה',
+  'cans': 'קופסאות',
   'scoop': 'סקופ',
   'half': 'חצי',
   'quarter': 'רבע',

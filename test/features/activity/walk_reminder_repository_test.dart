@@ -15,10 +15,7 @@ void main() {
     expect(settings.enabled, WalkReminderSettings.defaults.enabled);
     expect(settings.hour, WalkReminderSettings.defaults.hour);
     expect(settings.minute, WalkReminderSettings.defaults.minute);
-    expect(
-      settings.stepThreshold,
-      WalkReminderSettings.defaults.stepThreshold,
-    );
+    expect(settings.stepThreshold, WalkReminderSettings.defaults.stepThreshold);
   });
 
   test('saved settings round-trip', () async {

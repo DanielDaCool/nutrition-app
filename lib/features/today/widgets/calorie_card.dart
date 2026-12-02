@@ -67,15 +67,14 @@ DailyTargets? _targetOn(List<DailyTargets> targets, String dayKey) {
 /// Targets in effect on [dayKey]: today's live target (which may still be
 /// creating itself) for today, or a lookup into target history for a past
 /// day.
-final _targetsForDayProvider = Provider.family<AsyncValue<DailyTargets?>, String>(
-  (ref, dayKey) {
-    final today = dayKeyOf(ref.watch(clockProvider)());
-    if (dayKey == today) return ref.watch(currentTargetsProvider);
-    return ref.watch(_targetHistoryProvider).whenData(
-      (targets) => _targetOn(targets, dayKey),
-    );
-  },
-);
+final _targetsForDayProvider =
+    Provider.family<AsyncValue<DailyTargets?>, String>((ref, dayKey) {
+      final today = dayKeyOf(ref.watch(clockProvider)());
+      if (dayKey == today) return ref.watch(currentTargetsProvider);
+      return ref
+          .watch(_targetHistoryProvider)
+          .whenData((targets) => _targetOn(targets, dayKey));
+    });
 
 /// Target minus intake for [dayKey], with macro progress bars.
 ///

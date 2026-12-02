@@ -10,6 +10,7 @@ import 'dart:math' as math;
 
 import '../../../domain/models.dart';
 import 'builtin_foods.dart';
+import 'hebrew_text.dart';
 import 'food_text.dart';
 import 'hebrew_foods.dart';
 import 'unit_weights.dart';
@@ -269,6 +270,9 @@ class FoodMatcher {
   /// typo ("cotage"), else 0.
   static double _wordMatch(String said, String word) {
     if (said == word) return 1;
+    // Hebrew words are short and close to each other (לימון / רימון, שוקו /
+    // שוקולד), so only an exact word counts; the aliases list the forms.
+    if (hasHebrew(said) || hasHebrew(word)) return 0;
     if (said.length >= 3 && word.startsWith(said)) return 0.8;
     if (said.length >= 5 && word.length >= 4) {
       final maxEdits = said.length >= 8 ? 2 : 1;

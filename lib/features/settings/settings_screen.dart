@@ -337,7 +337,10 @@ class _DateSlashFormatter extends TextInputFormatter {
     if (digitsBeforeCursor > 4) offset++;
     offset = offset.clamp(0, text.length);
 
-    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: offset));
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: offset),
+    );
   }
 
   bool _isDigit(String ch) {
@@ -445,9 +448,8 @@ class _ProfileFormState extends ConsumerState<ProfileForm> {
               hintText: 'MM/DD/YYYY',
               errorText: errorText,
             ),
-            onSubmitted: (_) => Navigator.of(ctx).pop(
-              _parseMmDdYyyy(controller.text),
-            ),
+            onSubmitted: (_) =>
+                Navigator.of(ctx).pop(_parseMmDdYyyy(controller.text)),
           ),
           actions: [
             TextButton(
@@ -458,9 +460,7 @@ class _ProfileFormState extends ConsumerState<ProfileForm> {
               onPressed: () {
                 final parsed = _parseMmDdYyyy(controller.text);
                 if (parsed == null) {
-                  setDialogState(
-                    () => errorText = 'Type it like 09/25/1996',
-                  );
+                  setDialogState(() => errorText = 'Type it like 09/25/1996');
                   return;
                 }
                 // Covers both edges: too recent (under 13) and too old

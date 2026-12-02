@@ -24,6 +24,7 @@ ParsedItem _englishSingle(String text) {
 }
 
 void main() {
+  _reviewRegressions();
   group('Hebrew foods resolve', () {
     test('"אכלתי 2 ביצים ופרוסת לחם" -> 2 eggs, then 1 slice of bread', () {
       final items = _engine().parse('אכלתי 2 ביצים ופרוסת לחם').items;
@@ -166,10 +167,7 @@ void main() {
       final items = _engine().parse('קפה עם חלב').items;
       expect(items, hasLength(1));
       expect(_key(items.single), 'coffee_milk');
-      expect(
-        _key(_englishSingle('coffee with milk')),
-        'coffee_milk',
-      );
+      expect(_key(_englishSingle('coffee with milk')), 'coffee_milk');
     });
 
     test('"ביצה, לחם ושקדים" -> three items: egg, bread, almonds', () {
@@ -190,16 +188,14 @@ void main() {
       expect(item.phrase.foodText, isNot(contains('בוקר')));
       expect(item.phrase.foodText, isNot(contains('ארוחת')));
       expect(result.unrecognized, isEmpty);
-      expect(
-        item.grams,
-        closeTo(_englishSingle('3 eggs').grams!, 1e-9),
-      );
+      expect(item.grams, closeTo(_englishSingle('3 eggs').grams!, 1e-9));
     });
   });
 
   group('English regression', () {
     test('"2 eggs and a slice of bread with hummus" keeps its three items', () {
-      final items = _engine().parse('2 eggs and a slice of bread with hummus')
+      final items = _engine()
+          .parse('2 eggs and a slice of bread with hummus')
           .items;
       expect(items, hasLength(3));
       expect(_key(items[0]), 'egg');
@@ -215,6 +211,61 @@ void main() {
       expect(_key(items[0]), 'egg');
       expect(items[0].quantity, 2);
       expect(_key(items[1]), 'white_bread');
+    });
+  });
+}
+
+void _reviewRegressions() {
+  group('Hebrew review regressions', () {
+    List<ParsedItem> items(String t) => _engine().parse(t).items;
+
+    test('bidi marks do not break translation', () {
+      final r = items('‏2 ביצים‎');
+      expect(r, hasLength(1));
+      expect(_key(r.single), 'egg');
+      expect(r.single.quantity, 2);
+    });
+
+    test('unknown food after ו is a separate item', () {
+      for (final t in ['2 ביצים וסשימי', 'ביצה וכנאפה']) {
+        final r = items(t);
+        expect(r, hasLength(2), reason: t);
+        expect(_key(r[0]), 'egg', reason: t);
+        expect(r[0].quantity, t.startsWith('2') ? 2 : 1, reason: t);
+        expect(r[1].match, isNull, reason: t);
+      }
+    });
+
+    test('סודה, לימון and שוקו do not match another food', () {
+      expect(items('סודה').firstOrNull?.match?.candidate.builtinKey, isNull);
+      expect(items('לימון').firstOrNull?.match?.candidate.builtinKey, isNull);
+      expect(
+        items('2 לימונים').firstOrNull?.match?.candidate.builtinKey,
+        isNull,
+      );
+      expect(items('שוקו').firstOrNull?.match?.candidate.builtinKey, isNull);
+    });
+
+    test('"וחצי" folds into the count', () {
+      expect(items('ביצה וחצי').single.quantity, 1.5);
+      expect(items('בננה וחצי').single.quantity, 1.5);
+      expect(items('3 ביצים וחצי').single.quantity, 3.5);
+    });
+
+    test('separators without spaces', () {
+      final a = items('2 ביצים,ופרוסת לחם');
+      expect(a.map(_key), ['egg', 'white_bread']);
+      final b = items('ביצה ,ולחם');
+      expect(b.map(_key), ['egg', 'white_bread']);
+    });
+
+    test('non-breaking spaces and ב before a digit', () {
+      final a = items('2 ביצים ולחם');
+      expect(a.map(_key), ['egg', 'white_bread']);
+      final r = _engine().parse('ב2 ביצים');
+      expect(r.items, hasLength(1));
+      expect(r.unrecognized, isEmpty);
+      expect(r.items.single.quantity, 2);
     });
   });
 }

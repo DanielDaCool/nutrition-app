@@ -101,30 +101,27 @@ void main() {
     expect(days.single.workouts.single.title, 'Swimming');
   });
 
-  test(
-    'a workout logged today for a past day is anchored to that day, not '
-    "today's clock time",
-    () async {
-      // Logged "now" (2026-09-25, 10:30) for a day a week earlier.
-      await addManualExercise(
-        db,
-        dayKey: '2026-09-18',
-        activityName: 'Walk',
-        durationMin: 30,
-        kcal: 150,
-        now: now,
-      );
+  test('a workout logged today for a past day is anchored to that day, not '
+      "today's clock time", () async {
+    // Logged "now" (2026-09-25, 10:30) for a day a week earlier.
+    await addManualExercise(
+      db,
+      dayKey: '2026-09-18',
+      activityName: 'Walk',
+      durationMin: 30,
+      kcal: 150,
+      now: now,
+    );
 
-      final days = await loadActivityRange(db, '2026-09-18', '2026-09-18');
-      final w = days.single.workouts.single;
-      expect(w.start.year, 2026);
-      expect(w.start.month, 9);
-      expect(w.start.day, 18); // the exercise's own day, not the 25th
-      expect(w.start.hour, now.hour);
-      expect(w.start.minute, now.minute);
-      expect(w.end.difference(w.start), const Duration(minutes: 30));
-    },
-  );
+    final days = await loadActivityRange(db, '2026-09-18', '2026-09-18');
+    final w = days.single.workouts.single;
+    expect(w.start.year, 2026);
+    expect(w.start.month, 9);
+    expect(w.start.day, 18); // the exercise's own day, not the 25th
+    expect(w.start.hour, now.hour);
+    expect(w.start.minute, now.minute);
+    expect(w.end.difference(w.start), const Duration(minutes: 30));
+  });
 
   test('an overridden estimate is stored with a null metValue', () async {
     await addManualExercise(

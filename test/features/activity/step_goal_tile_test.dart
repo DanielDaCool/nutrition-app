@@ -22,9 +22,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
-        child: const MaterialApp(
-          home: Scaffold(body: StepGoalSettingsTile()),
-        ),
+        child: const MaterialApp(home: Scaffold(body: StepGoalSettingsTile())),
       ),
     );
     await settle(tester);
@@ -39,9 +37,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
-        child: const MaterialApp(
-          home: Scaffold(body: StepGoalSettingsTile()),
-        ),
+        child: const MaterialApp(home: Scaffold(body: StepGoalSettingsTile())),
       ),
     );
     await settle(tester);

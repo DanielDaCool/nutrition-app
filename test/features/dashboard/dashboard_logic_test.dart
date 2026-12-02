@@ -195,31 +195,28 @@ void main() {
       );
     });
 
-    test(
-      'intakeHeadline averages intake and target over the same day-set, '
-      'excluding fully-logged days that predate any target',
-      () {
-        const targets = [
-          TargetPoint(
-            effectiveFrom: '2026-09-03',
-            kcal: 2000,
-            maintenanceKcal: 0,
-          ),
-        ];
-        final days = [
-          // Logged before targets existed: has no matching target row.
-          day('2026-09-01', 3000),
-          day('2026-09-02', 3000),
-          // Logged once a target was in effect.
-          day('2026-09-03', 2200),
-          day('2026-09-04', 1800),
-        ];
-        // Both averages are over 09-03/09-04 only: the pre-target days would
-        // otherwise drag the intake average away from a target average that
-        // never included them.
-        expect(intakeHeadline(days, targets), 'Avg 2,000 of 2,000 kcal');
-      },
-    );
+    test('intakeHeadline averages intake and target over the same day-set, '
+        'excluding fully-logged days that predate any target', () {
+      const targets = [
+        TargetPoint(
+          effectiveFrom: '2026-09-03',
+          kcal: 2000,
+          maintenanceKcal: 0,
+        ),
+      ];
+      final days = [
+        // Logged before targets existed: has no matching target row.
+        day('2026-09-01', 3000),
+        day('2026-09-02', 3000),
+        // Logged once a target was in effect.
+        day('2026-09-03', 2200),
+        day('2026-09-04', 1800),
+      ];
+      // Both averages are over 09-03/09-04 only: the pre-target days would
+      // otherwise drag the intake average away from a target average that
+      // never included them.
+      expect(intakeHeadline(days, targets), 'Avg 2,000 of 2,000 kcal');
+    });
 
     test('workoutsHeadline counts workouts and the weekly rate', () {
       final days = [

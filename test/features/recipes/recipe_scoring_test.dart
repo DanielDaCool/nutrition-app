@@ -9,14 +9,19 @@ Recipe recipe({
   required double fatG,
   required double carbsG,
 }) => Recipe(
-      id: id,
-      name: id,
-      category: Meal.dinner,
-      servings: 1,
-      perServing: Macros(kcal: kcal, proteinG: proteinG, fatG: fatG, carbsG: carbsG),
-      ingredients: const ['ingredient'],
-      steps: const ['step'],
-    );
+  id: id,
+  name: id,
+  category: Meal.dinner,
+  servings: 1,
+  perServing: Macros(
+    kcal: kcal,
+    proteinG: proteinG,
+    fatG: fatG,
+    carbsG: carbsG,
+  ),
+  ingredients: const ['ingredient'],
+  steps: const ['step'],
+);
 
 void main() {
   group('rankRecipesByFit', () {

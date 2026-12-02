@@ -291,6 +291,8 @@ final _separators = RegExp(
   r'\n|;|\+|&|\.(?=\s|$)|(?<!\d),|,(?!\d)|\band\b|\bwith\b|\bplus\b',
 );
 
+final Map<String, String> _translatedNames = {};
+
 /// Parses [text] into phrases. Food names in [keepTogether] (lowercase, e.g.
 /// "coffee with milk") are not split at their "and"/"with".
 MealTextParse parseMealText(
@@ -305,7 +307,7 @@ MealTextParse parseMealText(
 
   // Protect "coffee with milk" and similar names from the separators.
   for (final raw in keepTogether) {
-    final name = translateHebrew(raw);
+    final name = _translatedNames[raw] ??= translateHebrew(raw);
     if (!name.contains(' and ') && !name.contains(' with ')) continue;
     // \b doesn't see Hebrew letters as word characters.
     final pattern = hasHebrew(name)

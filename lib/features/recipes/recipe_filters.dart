@@ -98,8 +98,7 @@ List<Recipe> applyRecipeFilters(List<Recipe> recipes, RecipeFilters filters) {
     if (filters.maxKcal != null && macros.kcal > filters.maxKcal!) {
       return false;
     }
-    if (filters.minProteinG != null &&
-        macros.proteinG < filters.minProteinG!) {
+    if (filters.minProteinG != null && macros.proteinG < filters.minProteinG!) {
       return false;
     }
     if (filters.maxCarbsG != null && macros.carbsG > filters.maxCarbsG!) {

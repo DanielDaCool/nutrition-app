@@ -243,17 +243,14 @@ class _CopyDayMenu extends ConsumerWidget {
 
   final String dayKey;
 
-  Future<void> _copyFrom(
-    BuildContext context,
-    WidgetRef ref,
-    String fromDay,
-  ) => copyDayWithUndo(
-    messenger: ScaffoldMessenger.of(context),
-    repo: ref.read(foodRepositoryProvider),
-    fromDay: fromDay,
-    toDay: dayKey,
-    todayKey: dayKeyOf(ref.read(clockProvider)()),
-  );
+  Future<void> _copyFrom(BuildContext context, WidgetRef ref, String fromDay) =>
+      copyDayWithUndo(
+        messenger: ScaffoldMessenger.of(context),
+        repo: ref.read(foodRepositoryProvider),
+        fromDay: fromDay,
+        toDay: dayKey,
+        todayKey: dayKeyOf(ref.read(clockProvider)()),
+      );
 
   Future<void> _onMenu(
     BuildContext context,

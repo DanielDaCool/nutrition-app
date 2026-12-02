@@ -23,6 +23,7 @@ class Profiles extends Table {
   /// Desired weekly rate of change as % of body weight (e.g. 0.5) — a loss
   /// rate or a gain rate depending on [goalDirection].
   RealColumn get weeklyRatePct => real().withDefault(const Constant(0.5))();
+
   /// Protein grams per kg of reference body weight.
   RealColumn get proteinPerKg => real().withDefault(const Constant(2.0))();
 
@@ -62,8 +63,8 @@ class Foods extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => [
-        {source, externalId},
-      ];
+    {source, externalId},
+  ];
 }
 
 /// One logged portion of a food. Nutrition is copied at log time so editing a
@@ -171,6 +172,7 @@ class ManualExercises extends Table {
 @DataClassName('TargetRecord')
 class TargetHistory extends Table {
   IntColumn get id => integer().autoIncrement()();
+
   /// Day key from which this target applies; one row per day.
   TextColumn get effectiveFrom => text()();
   RealColumn get kcal => real()();

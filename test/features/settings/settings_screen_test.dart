@@ -430,10 +430,7 @@ void main() {
       matching: find.byType(TextField),
     );
     await tester.enterText(field, '09251996');
-    expect(
-      (tester.widget(field) as TextField).controller!.text,
-      '09/25/1996',
-    );
+    expect((tester.widget(field) as TextField).controller!.text, '09/25/1996');
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     expect(find.text('Sep 25, 1996 · 30 years old'), findsOneWidget);
@@ -457,10 +454,7 @@ void main() {
       matching: find.byType(TextField),
     );
     await tester.enterText(field, '09251996');
-    expect(
-      (tester.widget(field) as TextField).controller!.text,
-      '09/25/1996',
-    );
+    expect((tester.widget(field) as TextField).controller!.text, '09/25/1996');
 
     // Regression: the old formatter ignored the edit position and always
     // collapsed the cursor to the end, so correcting a typo in the middle
@@ -595,9 +589,9 @@ void main() {
     await tester.enterText(find.byKey(const Key('heightCm')), '-abc180');
     await tester.pump();
     expect(
-      (tester.widget(find.byKey(const Key('heightCm'))) as TextFormField)
-          .controller!
-          .text,
+      (tester.widget(
+        find.byKey(const Key('heightCm')),
+      ) as TextFormField).controller!.text,
       '180',
     );
 
@@ -605,9 +599,9 @@ void main() {
     await tester.enterText(find.byKey(const Key('goalWeightKg')), '-abc80');
     await tester.pump();
     expect(
-      (tester.widget(find.byKey(const Key('goalWeightKg'))) as TextFormField)
-          .controller!
-          .text,
+      (tester.widget(
+        find.byKey(const Key('goalWeightKg')),
+      ) as TextFormField).controller!.text,
       '80',
     );
 

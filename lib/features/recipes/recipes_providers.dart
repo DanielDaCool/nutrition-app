@@ -20,8 +20,8 @@ final recipesByCategoryProvider = Provider.family<List<Recipe>, Meal>(
 /// search + max calories/carbs/fat, min protein). Defaults to no filtering.
 final recipeFiltersProvider =
     NotifierProvider<RecipeFiltersNotifier, RecipeFilters>(
-  RecipeFiltersNotifier.new,
-);
+      RecipeFiltersNotifier.new,
+    );
 
 /// Holds and updates the current [RecipeFilters] for the Recipes tab.
 class RecipeFiltersNotifier extends Notifier<RecipeFilters> {
@@ -35,18 +35,21 @@ class RecipeFiltersNotifier extends Notifier<RecipeFilters> {
 }
 
 /// Recipes in [category] that match the current [recipeFiltersProvider].
-final filteredRecipesByCategoryProvider = Provider.family<List<Recipe>, Meal>(
-  (ref, category) {
-    final recipes = ref.watch(recipesByCategoryProvider(category));
-    final filters = ref.watch(recipeFiltersProvider);
-    return applyRecipeFilters(recipes, filters);
-  },
-);
+final filteredRecipesByCategoryProvider = Provider.family<List<Recipe>, Meal>((
+  ref,
+  category,
+) {
+  final recipes = ref.watch(recipesByCategoryProvider(category));
+  final filters = ref.watch(recipeFiltersProvider);
+  return applyRecipeFilters(recipes, filters);
+});
 
 /// Top 5 recipes that best fit what's left of today's targets, for the day
 /// [dayKey]. Empty before the user has a profile (no targets yet).
-final recommendedRecipesProvider =
-    StreamProvider.family<List<Recipe>, String>((ref, dayKey) {
+final recommendedRecipesProvider = StreamProvider.family<List<Recipe>, String>((
+  ref,
+  dayKey,
+) {
   final targets = ref.watch(currentTargetsProvider);
   final intake = ref.watch(dayIntakeProvider(dayKey));
 

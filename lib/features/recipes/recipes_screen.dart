@@ -78,9 +78,9 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                     isDense: true,
                   ),
                   onChanged: (value) {
-                    ref.read(recipeFiltersProvider.notifier).update(
-                      (f) => f.copyWith(query: value),
-                    );
+                    ref
+                        .read(recipeFiltersProvider.notifier)
+                        .update((f) => f.copyWith(query: value));
                   },
                 ),
               ),
@@ -149,18 +149,20 @@ class _GoalFiltersSheetState extends ConsumerState<_GoalFiltersSheet> {
   }
 
   void _apply() {
-    ref.read(recipeFiltersProvider.notifier).update(
-      (f) => f.copyWith(
-        maxKcal: double.tryParse(_maxKcal.text),
-        clearMaxKcal: double.tryParse(_maxKcal.text) == null,
-        minProteinG: double.tryParse(_minProtein.text),
-        clearMinProteinG: double.tryParse(_minProtein.text) == null,
-        maxCarbsG: double.tryParse(_maxCarbs.text),
-        clearMaxCarbsG: double.tryParse(_maxCarbs.text) == null,
-        maxFatG: double.tryParse(_maxFat.text),
-        clearMaxFatG: double.tryParse(_maxFat.text) == null,
-      ),
-    );
+    ref
+        .read(recipeFiltersProvider.notifier)
+        .update(
+          (f) => f.copyWith(
+            maxKcal: double.tryParse(_maxKcal.text),
+            clearMaxKcal: double.tryParse(_maxKcal.text) == null,
+            minProteinG: double.tryParse(_minProtein.text),
+            clearMinProteinG: double.tryParse(_minProtein.text) == null,
+            maxCarbsG: double.tryParse(_maxCarbs.text),
+            clearMaxCarbsG: double.tryParse(_maxCarbs.text) == null,
+            maxFatG: double.tryParse(_maxFat.text),
+            clearMaxFatG: double.tryParse(_maxFat.text) == null,
+          ),
+        );
   }
 
   void _clearAll() {
@@ -170,9 +172,9 @@ class _GoalFiltersSheetState extends ConsumerState<_GoalFiltersSheet> {
       _maxCarbs.clear();
       _maxFat.clear();
     });
-    ref.read(recipeFiltersProvider.notifier).update(
-      (f) => RecipeFilters(query: f.query),
-    );
+    ref
+        .read(recipeFiltersProvider.notifier)
+        .update((f) => RecipeFilters(query: f.query));
   }
 
   @override
@@ -429,9 +431,8 @@ class _MacroChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: scheme.onSecondaryContainer,
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: scheme.onSecondaryContainer),
       ),
     );
   }
@@ -505,11 +506,7 @@ class _RecipeDetailSheet extends ConsumerWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.circle,
-                    size: 6,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  Icon(Icons.circle, size: 6, color: scheme.onSurfaceVariant),
                   const SizedBox(width: 8),
                   Expanded(child: Text(ingredient)),
                 ],

@@ -14,10 +14,12 @@ const walkReminderLastSentDayKey = 'hc.walkReminderLastSentDay';
 /// Loads the walk reminder settings, falling back to [WalkReminderSettings.defaults]
 /// for any key that isn't stored yet.
 Future<WalkReminderSettings> loadWalkReminderSettings(AppDatabase db) async {
-  final rows = await (db.select(db.keyValues)..where(
-        (t) => t.key.isIn([_enabledKey, _hourKey, _minuteKey, _thresholdKey]),
-      ))
-      .get();
+  final rows =
+      await (db.select(db.keyValues)..where(
+            (t) =>
+                t.key.isIn([_enabledKey, _hourKey, _minuteKey, _thresholdKey]),
+          ))
+          .get();
   final byKey = {for (final r in rows) r.key: r.value};
   final d = WalkReminderSettings.defaults;
   return WalkReminderSettings(
@@ -56,10 +58,7 @@ Future<String?> lastWalkReminderSentDay(AppDatabase db) async {
 Future<void> markWalkReminderSent(AppDatabase db, String dayKey) => db
     .into(db.keyValues)
     .insertOnConflictUpdate(
-      KeyValuesCompanion.insert(
-        key: walkReminderLastSentDayKey,
-        value: dayKey,
-      ),
+      KeyValuesCompanion.insert(key: walkReminderLastSentDayKey, value: dayKey),
     );
 
 /// Steps stored for [dayKey] in the local DailySteps copy, or 0 if none.

@@ -3,7 +3,10 @@ import 'package:nutrition_app/features/activity/step_goal_logic.dart';
 
 void main() {
   test('defaults use the default step goal', () {
-    expect(StepGoalSettings.defaults.stepGoal, StepGoalSettings.defaultStepGoal);
+    expect(
+      StepGoalSettings.defaults.stepGoal,
+      StepGoalSettings.defaultStepGoal,
+    );
     expect(StepGoalSettings.defaultStepGoal, 10000);
   });
 
