@@ -4,6 +4,8 @@
 /// Pure Dart: no Flutter or DB imports.
 library;
 
+import 'hebrew_text.dart';
+
 /// A unit the user can say. Count words without a unit ("2 eggs") are
 /// [piece].
 enum MeasureUnit {
@@ -302,9 +304,13 @@ MealTextParse parseMealText(
   t = t.replaceAll(_mealWords, ' , ');
 
   // Protect "coffee with milk" and similar names from the separators.
-  for (final name in keepTogether) {
+  for (final raw in keepTogether) {
+    final name = translateHebrew(raw);
     if (!name.contains(' and ') && !name.contains(' with ')) continue;
-    final pattern = RegExp('\\b${RegExp.escape(name)}\\b');
+    // \b doesn't see Hebrew letters as word characters.
+    final pattern = hasHebrew(name)
+        ? RegExp('(?<![^\\s,.;])${RegExp.escape(name)}(?![^\\s,.;])')
+        : RegExp('\\b${RegExp.escape(name)}\\b');
     // '_' is a word character, so the "with" separator can't match inside.
     t = t.replaceAllMapped(pattern, (m) => m.group(0)!.replaceAll(' ', '_'));
   }
@@ -398,7 +404,7 @@ List<String> _splitRuns(String part) {
 /// Lowercases and rewrites the forms the tokenizer doesn't handle: unicode
 /// fractions, "5 %", "and a half", "200g", "x2".
 String _normalize(String text) {
-  var t = text.toLowerCase().replaceAll('\u00d7', 'x');
+  var t = translateHebrew(text).toLowerCase().replaceAll('\u00d7', 'x');
   const vulgar = {
     '\u00bd': '1/2',
     '\u00bc': '1/4',
@@ -443,7 +449,9 @@ final _tokenEdge = RegExp(r"^[.'\-/]+|[.'\-/]+$");
 /// Parses one phrase ("5 spoons of cottage cheese 5%"). Returns null when it
 /// holds neither food words nor an amount (e.g. "and", "i had").
 ParsedPhrase? parsePhrase(String phrase) {
-  final original = phrase.trim().replaceAll(RegExp(r'\s+'), ' ');
+  final original = untranslateHebrew(
+    phrase.trim().replaceAll(RegExp(r'\s+'), ' '),
+  );
   final tokens = [
     for (final raw in _normalize(phrase).split(RegExp(r'\s+')))
       if (raw.replaceAll(_tokenEdge, '') case final t when t.isNotEmpty) t,

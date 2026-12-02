@@ -86,7 +86,10 @@ class DescribeEngine {
       _keepTogether = {
         for (final c in candidates)
           for (final n in [c.name, ...c.aliases])
-            if (n.contains(' with ') || n.contains(' and ')) n.toLowerCase(),
+            if (n.contains(' with ') ||
+                n.contains(' and ') ||
+                n.contains(' עם '))
+              n.toLowerCase(),
       };
 
   final FoodMatcher matcher;

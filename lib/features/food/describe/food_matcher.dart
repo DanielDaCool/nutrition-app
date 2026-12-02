@@ -11,6 +11,7 @@ import 'dart:math' as math;
 import '../../../domain/models.dart';
 import 'builtin_foods.dart';
 import 'food_text.dart';
+import 'hebrew_foods.dart';
 import 'unit_weights.dart';
 
 /// A food the matcher can pick: a saved food or a built-in one.
@@ -38,7 +39,7 @@ class FoodCandidate {
     per100g: f.per100g,
     servingName: f.servingName,
     servingGrams: f.servingGrams,
-    aliases: f.aliases,
+    aliases: [...f.aliases, ...?hebrewAliases[f.key]],
     builtinKey: f.key,
     preferred: f.preferred,
   );
