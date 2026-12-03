@@ -54,6 +54,7 @@ const Map<String, String> _numbers = {
   'תריסר': 'dozen',
   'חצי': 'half',
   'רבע': 'quarter',
+  'רבעי': 'quarter',
   'זוג': '2',
   'כמה': 'few',
 };
@@ -63,6 +64,7 @@ const Map<String, String> _units = {
   'גרמים': 'g',
   'גר': 'g',
   'גרמ': 'g',
+  'יח': 'piece',
   'קג': 'kg',
   'קילו': 'kg',
   'קילוגרם': 'kg',
@@ -72,6 +74,7 @@ const Map<String, String> _units = {
   'ליטרים': 'l',
   'כף': 'tbsp',
   'כפות': 'tbsp',
+  'כפ': 'tbsp',
   'כפית': 'tsp',
   'כפיות': 'tsp',
   'כוס': 'cup',
@@ -112,6 +115,8 @@ const _fillerWords = [
   'כ',
   'קצת',
   'עוד',
+  'עד',
+  'גם',
   'של',
   'את',
   'כמו',
@@ -123,6 +128,8 @@ const _fillerWords = [
 
 const Map<String, String> _separators = {
   'ו': 'and',
+  'וגם': 'and',
+  'ועוד': 'and',
   'עם': 'with',
   'ועם': 'with',
   'פלוס': 'plus',
@@ -147,6 +154,20 @@ final Set<String> _foodWords = {
 };
 
 const _prefixLetters = 'והבלמשכ';
+
+/// Breads a food can come in: "שניצל בפיתה" is a schnitzel and a pita.
+const _carriers = {
+  'פיתה',
+  'פיתות',
+  'לחמניה',
+  'לחמניות',
+  'לאפה',
+  'טורטיה',
+  'בגט',
+  'לחם',
+  'חלה',
+  'טוסט',
+};
 
 // ---------------------------------------------------------------- pre-pass
 
@@ -182,12 +203,26 @@ final _mealWord = RegExp(
 );
 final _trailingPunct = RegExp(r'^(.*?)([,;.!?]+)$');
 
+// Abbreviations that end in a geresh ("כפ׳", "פרוס'", "יח׳"): spelled out
+// before the geresh is dropped.
+final _abbreviations = <(RegExp, String)>[
+  (RegExp('(?<=\\d)\\s*כ[\'׳’](?=\\s)'), ' כף'),
+  (RegExp('(?<![$_letters])כפ[\'׳’]'), 'כף'),
+  (RegExp('(?<![$_letters])פרוס[\'׳’]'), 'פרוסה'),
+];
+final _approx = RegExp('[~≈]');
+final _slashBetween = RegExp('(?<=[$_letters])/(?=[$_letters])');
+
 String _preClean(String text) {
   var t = text
       .replaceAll(_invisible, '')
       .replaceAll(_unicodeSpace, ' ')
       .replaceAll('\u05BE', '-')
       .replaceAll(_niqqud, '');
+  for (final (re, to) in _abbreviations) {
+    t = t.replaceAll(re, to);
+  }
+  t = t.replaceAll(_approx, ' ').replaceAll(_slashBetween, ' , ');
   t = t
       .replaceAll(_betweenQuotes, '')
       .replaceAll(_trailingGeresh, '')
@@ -244,7 +279,26 @@ String _line(String line) {
   }
   _proteinPowder(out);
   _foldHalves(out);
+  _shareFood(out);
   return out.join(' ');
+}
+
+/// "11 and 12 ביצים" (from two glued number words): the food belongs to both
+/// numbers, so "11 ביצים and 12 ביצים". Only when the first number stands
+/// alone between boundaries.
+void _shareFood(List<String> t) {
+  for (var i = 0; i + 3 < t.length; i++) {
+    if (!_isDigits(t[i]) || t[i + 1] != 'and' || !_isDigits(t[i + 2])) continue;
+    if (i > 0 && !_isBoundary(t[i - 1])) continue;
+    var end = i + 3;
+    while (end < t.length && !_isBoundary(t[end])) {
+      end++;
+    }
+    final tail = t.sublist(i + 3, end);
+    if (tail.isEmpty || !tail.any(hasHebrew)) continue;
+    t.insertAll(i + 1, tail);
+    i += tail.length;
+  }
 }
 
 bool _isDigits(String s) => RegExp(r'^\d+$').hasMatch(s);
@@ -265,15 +319,35 @@ void _word(String stem, List<String> out) {
     out.add(stem);
     return;
   }
+  // A close typo of another food word beats a prefix reading: "שקוקה" is a
+  // misspelled שקשוקה, not ש + קוקה; "במבר" is במבה, not ב + מ + בר.
+  final typoOf = [
+    for (final w in _foodWords)
+      if (isHebrewTypoOf(stem, w)) w,
+  ];
   for (var k = 1; k <= 2; k++) {
     if (stem.length - k < 2) break;
     final prefix = stem.substring(0, k);
     if (prefix.split('').any((c) => !_prefixLetters.contains(c))) break;
     final rest = stem.substring(k);
-    if (_function.containsKey(rest) ||
-        _foodWords.contains(rest) ||
+    final isFunction = _function.containsKey(rest);
+    final isFood = _foodWords.contains(rest);
+    if (typoOf.any((w) => w != rest) && !isFunction) continue;
+    // Two prefix letters leave a real word of 3+ letters ("במבר" is not
+    // ב + מ + בר).
+    if (k == 2 && isFood && !isFunction && rest.length < 3) continue;
+    if (isFunction ||
+        isFood ||
         (prefix == 'ו' && hebrewKnownWords.contains(rest))) {
       if (prefix.startsWith('ו')) out.add('and');
+      // "שניצל בפיתה": the food in a carrier is two items.
+      if (prefix == 'ב' &&
+          _carriers.contains(rest) &&
+          out.isNotEmpty &&
+          hasHebrew(out.last) &&
+          isKnownHebrewWord(out.last)) {
+        out.add('with');
+      }
       _word(rest, out);
       return;
     }
@@ -333,7 +407,7 @@ const Map<String, int> _tensWords = {
   'תשעים': 90,
 };
 
-enum _Kind { unit, ten, teen, tens, hundreds }
+enum _Kind { unit, ten, teen, tens, hundreds, thousands }
 
 typedef _Part = ({int value, int end, _Kind kind});
 
@@ -346,6 +420,15 @@ _Part? _part(List<String> t, int i, {required bool vav}) {
   if (vav) {
     if (!w.startsWith('ו')) return null;
     w = w.substring(1);
+  }
+  if (w == 'אלף') return (value: 1000, end: i + 1, kind: _Kind.thousands);
+  if (w == 'אלפיים') return (value: 2000, end: i + 1, kind: _Kind.thousands);
+  final nextWord = i + 1 < t.length ? t[i + 1] : '';
+  if (nextWord == 'אלפים' || nextWord == 'אלף') {
+    final k = _digitWords[w] ?? _constructDigits[w];
+    if (k != null) {
+      return (value: k * 1000, end: i + 2, kind: _Kind.thousands);
+    }
   }
   if (w == 'מאה') return (value: 100, end: i + 1, kind: _Kind.hundreds);
   if (w == 'מאתיים') return (value: 200, end: i + 1, kind: _Kind.hundreds);
@@ -370,17 +453,26 @@ _Part? _part(List<String> t, int i, {required bool vav}) {
   var total = first.value;
   var end = first.end;
   var kind = first.kind;
-  while (kind == _Kind.hundreds || kind == _Kind.tens) {
+  while (kind == _Kind.hundreds ||
+      kind == _Kind.tens ||
+      kind == _Kind.thousands) {
     var next = _part(t, end, vav: true);
     // "מאה חמישים": hundreds and tens may follow without the "and".
-    if (next == null && kind == _Kind.hundreds) {
+    if (next == null && (kind == _Kind.hundreds || kind == _Kind.thousands)) {
       final bare = _part(t, end, vav: false);
-      if (bare != null && bare.kind == _Kind.tens) next = bare;
+      if (bare != null &&
+          (bare.kind == _Kind.tens ||
+              (kind == _Kind.thousands && bare.kind == _Kind.hundreds))) {
+        next = bare;
+      }
     }
     if (next == null) break;
-    final ok = kind == _Kind.hundreds
-        ? next.kind != _Kind.hundreds
-        : next.kind == _Kind.unit;
+    final ok = switch (kind) {
+      _Kind.thousands => next.kind != _Kind.thousands,
+      _Kind.hundreds =>
+        next.kind != _Kind.hundreds && next.kind != _Kind.thousands,
+      _ => next.kind == _Kind.unit,
+    };
     if (!ok) break;
     total += next.value;
     end = next.end;
@@ -454,8 +546,8 @@ const Map<String, int> _constructDigits = {
   final d = _digitWords[stems[i]] ?? _constructDigits[stems[i]];
   if (d == null) return null;
   final den = switch (stems[i + 1]) {
-    'שלישים' || 'שליש' => 3,
-    'רבעים' || 'רבע' => 4,
+    'שלישים' || 'שליש' || 'שלישי' => 3,
+    'רבעים' || 'רבע' || 'רבעי' => 4,
     _ => 0,
   };
   if (den == 0) return null;
@@ -659,6 +751,56 @@ String untranslateHebrew(String text) {
     words[i] = n != null && n > 1 && _backPlural.containsKey(w)
         ? _backPlural[w]!
         : _back[w] ?? w;
+  }
+  return words.join(' ');
+}
+
+const Map<String, String> _explainUnits = {
+  'g': 'גרם',
+  'kg': 'ק״ג',
+  'ml': 'מ״ל',
+  'l': 'ליטר',
+  'glass': 'כוס',
+  'glasses': 'כוסות',
+  'handfuls': 'חופנים',
+  'bowls': 'קערות',
+  'plates': 'צלחות',
+  'cans': 'קופסאות',
+  'pcs': 'יחידות',
+  'pc': 'יחידה',
+};
+
+const List<(String, String)> _explainPhrases = [
+  ('No amount given, guessed', 'לא צוינה כמות, הוערכו'),
+  ('serving on the label', 'מנה לפי התווית'),
+  ('your usual', 'הרגיל שלך'),
+  ('(rough guess)', '(הערכה גסה)'),
+  ('typical values', 'ערכים טיפוסיים'),
+  ('You set', 'הגדרת'),
+  ('label:', 'תווית:'),
+  ('portion', 'מנה'),
+  ('serving', 'מנה'),
+  ('g/ml', 'גרם/מ״ל'),
+];
+
+/// Hebrew form of an English explanation line such as "5 tbsp × 20 g · typical
+/// values" ("5 כפות × 20 גרם · ערכים טיפוסיים"). Display only: words it
+/// doesn't know (a food's own serving name) stay as they are.
+String hebrewExplanation(String text) {
+  var t = text;
+  for (final (en, he) in _explainPhrases) {
+    t = t.replaceAll(en, he);
+  }
+  final words = t.split(' ');
+  for (var i = 0; i < words.length; i++) {
+    final raw = words[i];
+    final m = RegExp(r'^(\(?)([A-Za-z/]+)(\)?)$').firstMatch(raw);
+    if (m == null) continue;
+    final w = m[2]!;
+    final n = i > 0 ? double.tryParse(words[i - 1]) : null;
+    final plural = n != null && n > 1;
+    final he = _explainUnits[w] ?? (plural ? _backPlural[w] : null) ?? _back[w];
+    if (he != null) words[i] = '${m[1]}$he${m[3]}';
   }
   return words.join(' ');
 }

@@ -481,4 +481,7 @@ const Set<String> hebrewWeakWords = {
   'חלבית',
   'חלביים',
   'שמנת',
+  // Only meaningful with a following word ("ביצי עין"): alone, a guess.
+  'ביצי',
+  'ביצת',
 };

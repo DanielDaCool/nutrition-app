@@ -600,6 +600,9 @@ class _ItemCard extends StatelessWidget {
         row.estimate!.explanation!,
       if (food.isBuiltin) 'typical values',
     ].join(' · ');
+    final shownWhy = hasHebrew(row.item.originalText)
+        ? hebrewExplanation(why)
+        : why;
 
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
@@ -691,7 +694,7 @@ class _ItemCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            if (why.isNotEmpty) Text(why, style: muted),
+            if (shownWhy.isNotEmpty) Text(shownWhy, style: muted),
             if (macros != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),

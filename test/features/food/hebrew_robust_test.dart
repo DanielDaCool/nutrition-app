@@ -318,4 +318,141 @@ void main() {
       expect(_engine().matcher.rank('לחם לבן').first.isConfident, isTrue);
     });
   });
+
+  group('a typo is not read as a prefix plus a food', () {
+    const guesses = {
+      'שקוקה': 'shakshuka',
+      'במבר': 'bamba',
+      'ביצי': 'fried_egg',
+    };
+    guesses.forEach((typo, key) {
+      test('"$typo" is a guess at $key', () {
+        final r = _items(typo).single;
+        expect(_key(r), key);
+        expect(r.match!.isConfident, isFalse);
+      });
+    });
+
+    test('real prefixes still strip', () {
+      const ok = {
+        'הביצה': 'egg',
+        'ובננה': 'banana',
+        'חזה העוף': 'chicken_breast',
+        'בלחם': 'white_bread',
+        'ללחם': 'white_bread',
+        'שבננה': 'banana',
+      };
+      ok.forEach((t, key) {
+        final r = _items(t).single;
+        expect(_key(r), key, reason: t);
+        expect(r.match!.isConfident, isTrue, reason: t);
+      });
+    });
+  });
+
+  group('numbers and fractions', () {
+    test('two glued teens are two items', () {
+      final r = _items('אחת עשרה ושתים עשרה ביצים');
+      expect(r.map((i) => i.quantity), [11, 12]);
+      expect(r.map(_key), ['egg', 'egg']);
+      expect(
+        _engine().parse('אחת עשרה ושתים עשרה ביצים').unrecognized,
+        isEmpty,
+      );
+    });
+
+    test('construct fractions', () {
+      for (final t in ['שלושת רבעי כוס חלב', 'שלושה רבעים כוס חלב']) {
+        final r = _items(t).single;
+        expect(r.quantity, 0.75, reason: t);
+        expect(r.unit, MeasureUnit.cup);
+      }
+      expect(_items('רבעי כוס חלב').single.quantity, 0.25);
+      expect(_items('שליש כוס חלב').single.quantity, closeTo(1 / 3, 1e-9));
+      expect(_items('חצי קילו עגבניות').single.grams, 500);
+      expect(_items('רבע קילו גבינה').single.grams, 250);
+    });
+
+    test('thousands', () {
+      const grams = {
+        'אלף גרם אורז': 1000,
+        'אלף ומאתיים גרם אורז': 1200,
+        'אלפיים גרם אורז': 2000,
+        'שלושת אלפים גרם אורז': 3000,
+        'תשע מאות גרם אורז': 900,
+      };
+      grams.forEach((t, g) => expect(_items(t).single.grams, g, reason: t));
+      expect(translateHebrew('תשע מאות'), '900');
+      expect(translateHebrew('אלף'), '1000');
+    });
+  });
+
+  group('casual phrasing', () {
+    test('abbreviations with a geresh', () {
+      expect(_items('3 כפ׳ סוכר').single.unit, MeasureUnit.tablespoon);
+      expect(_items("3 כפ' חומוס").single.quantity, 3);
+      expect(_items("2 כ' סוכר").single.unit, MeasureUnit.tablespoon);
+      expect(_items("2 פרוס' לחם").single.unit, MeasureUnit.slice);
+      expect(_items('2 יח׳ לחם').single.unit, MeasureUnit.piece);
+      expect(_items('2 ק"ג תפוחים').single.grams, 2000);
+      expect(_items('300 מ״ל חלב').single.unit, MeasureUnit.milliliter);
+    });
+
+    test('approximations and fillers do not hide the amount', () {
+      for (final t in [
+        '~200 גרם אורז',
+        '≈200 גרם אורז',
+        'כ-200 גרם אורז',
+        'בערך 200 גרם אורז',
+      ]) {
+        expect(_items(t).single.grams, 200, reason: t);
+      }
+      final r = _items('עד 3 ביצים');
+      expect(r, hasLength(1));
+      expect(r.single.quantity, 3);
+    });
+
+    test('וגם, ועוד and a slash separate items', () {
+      for (final t in ['אורז וגם עוף', 'אורז ועוד עוף', 'אורז/עוף']) {
+        expect(_items(t).map(_key), [
+          'white_rice',
+          'chicken_breast',
+        ], reason: t);
+      }
+    });
+
+    test('a food in a bread is two items', () {
+      expect(_items('שניצל בפיתה').map(_key), ['schnitzel', 'pita']);
+      expect(_items('שניצל בלחמניה').map(_key), ['schnitzel', 'bread_roll']);
+      expect(_items('בלחם'), hasLength(1));
+    });
+
+    test('multipliers and nikud', () {
+      for (final t in [
+        'x2 ביצים',
+        'ביצים 2x',
+        '2x ביצים',
+        'שְׁתֵּי בֵּיצִים',
+      ]) {
+        expect(_items(t).single.quantity, 2, reason: t);
+      }
+    });
+  });
+
+  group('explanation line in Hebrew', () {
+    test('units and phrases', () {
+      expect(
+        hebrewExplanation('5 tbsp × 20 g · typical values'),
+        '5 כפות × 20 גרם · ערכים טיפוסיים',
+      );
+      expect(hebrewExplanation('1 cup ≈ 160 g'), '1 כוס ≈ 160 גרם');
+      expect(hebrewExplanation('2 slices × 30 g'), '2 פרוסות × 30 גרם');
+      expect(hebrewExplanation('You set 80 g'), 'הגדרת 80 גרם');
+      expect(hebrewExplanation('1.5 kg = 1500 g'), '1.5 ק״ג = 1500 גרם');
+      expect(
+        hebrewExplanation('1 tbsp ≈ ~15 g (rough guess)'),
+        '1 כף ≈ ~15 גרם (הערכה גסה)',
+      );
+    });
+  });
 }

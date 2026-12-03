@@ -148,4 +148,19 @@ void main() {
     expect(find.byTooltip('Remove'), findsNWidgets(2));
     await finish(tester);
   });
+
+  testWidgets('the explanation line is Hebrew for Hebrew input only', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await type(tester, '5 כפות חומוס');
+    expect(find.textContaining('ערכים טיפוסיים'), findsOneWidget);
+    expect(find.textContaining('typical values'), findsNothing);
+    expect(find.textContaining('כפות ×'), findsOneWidget);
+
+    await type(tester, '5 tbsp hummus');
+    expect(find.textContaining('typical values'), findsOneWidget);
+    expect(find.textContaining('ערכים טיפוסיים'), findsNothing);
+    await finish(tester);
+  });
 }

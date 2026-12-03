@@ -92,6 +92,47 @@ Two workflows run in CI:
 
 Merging to `main` doesn't change what friends have; only [a release](#releasing-a-new-version) does.
 
+## Describing a meal in Hebrew
+
+The "Type it" box on the add-food screen understands Hebrew as well as English, offline, and shows
+the Hebrew food name and units back when you type Hebrew.
+
+**What it understands**
+
+- Foods and amounts: `2 ביצים וקפה עם חלב`, `200 גרם חזה עוף`, `חצי אבוקדו`, `כוס וחצי אורז`,
+  `שלושת רבעי כוס חלב`, `3 כפ׳ סוכר`, `ביצים x2`, `~200 גרם אורז`.
+- Number words (`שתי`, `אחת עשרה`, `עשרים וחמש`, `שלוש מאות`, `אלף ומאתיים`), fractions (`חצי`, `רבע`,
+  `שליש`, `שלושה רבעים`, `וחצי`), digits, `1/2`, `1.5`, `1,5`.
+- Units: גרם, ק״ג / קילו, מ״ל, ליטר, כף, כפית, כוס, פרוסה, יחידה, מנה, חופן, קופסה, סקופ, with
+  abbreviations such as `כפ׳`, `פרוס׳`, `יח׳` and quotes written as `"` or `'`.
+- Separators: `ו`, `עם`, `פלוס`, `וגם`, `ועוד`, commas, `+`, `/`, `&`; "ate/had" words, meal names
+  (`ארוחת בוקר:`) and nikud are ignored. `שניצל בפיתה` is two items.
+
+**Typos and guesses.** A word the app does not know but that is one edit away from a food (`חומוז`,
+`בננא`, `שקוקה`) is matched as a best guess: the card shows "Best guess for the food. Tap it to
+change." A typo is never taken as a prefix plus a food (`שקוקה` is not `ש` + `קוקה`). Tap the food name
+to pick another.
+
+**Limits**
+
+- Only the built-in foods (and ones you saved) are matched. Anything else shows as "Didn't catch" so
+  you can pick a food or search online by hand.
+- Foods are saved under their English names, and the explanation under each card ("5 כפות × 20 גרם ·
+  ערכים טיפוסיים") is display only.
+- Gaps: `או` ("or") is not split, `של` is dropped, so `פיתה של חומוס` is one item; Arabic-Indic digits (٣) are not read.
+
+**Adding Hebrew names for a new built-in food** (contributors). In
+`lib/features/food/describe/hebrew_foods.dart`:
+
+- `hebrewAliases[key]`: every spelling, singular and plural, without geresh (`קוטג`, `ציפס`).
+- `hebrewNames[key]`: the one name shown on the card.
+- `hebrewKnownWords`: real Hebrew words that are not foods, so they are never "corrected" into one.
+- `hebrewModifierWords`: words that start with ו but are not "and" + a word (`ורוד`, `וופל`).
+- `hebrewWeakWords`: words (`לבן`, `ביצי`) that never match confidently on their own.
+
+Add a case to `test/features/food/hebrew_robust_test.dart`; `flutter test` checks that every built-in
+food has a Hebrew name.
+
 ## How the calorie recommendation works
 
 1. **Start:** before there's enough data, maintenance = Mifflin-St Jeor BMR × your activity level.
