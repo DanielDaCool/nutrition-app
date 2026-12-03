@@ -215,6 +215,7 @@ const Map<String, List<String>> hebrewAliases = {
   'orange_juice': ['מיץ תפוזים', 'מיץ', 'מיץ תפוז', 'מיץ סחוט'],
   'cola': ['קולה', 'קוקה קולה', 'משקה קל'],
   'cola_zero': ['קולה זירו', 'קולה דיאט', 'קוקה קולה זירו', 'זירו'],
+  'water': ['מים', 'מים מינרליים', 'מים עם גז', 'מי ברז'],
 };
 
 /// Primary Hebrew display name per built-in food, keyed by `BuiltinFood.key`.
@@ -340,6 +341,7 @@ const Map<String, String> hebrewNames = {
   'orange_juice': 'מיץ תפוזים',
   'cola': 'קולה',
   'cola_zero': 'קולה זירו',
+  'water': 'מים',
 };
 
 /// Modifier and loanword forms that start with a letter that looks like "and"

@@ -100,6 +100,14 @@ const Map<String, String> _units = {
   'פחיות': 'cans',
   'קופסאות': 'cans',
   'סקופ': 'scoop',
+  'שקית': 'serving',
+  'שקיות': 'servings',
+  'חבילה': 'serving',
+  'חבילות': 'servings',
+  'חבילת': 'serving',
+  'אריזה': 'serving',
+  'אריזות': 'servings',
+  'אריזת': 'serving',
 };
 
 final Set<String> _unitTokens = _units.values.toSet();
@@ -135,6 +143,9 @@ const Map<String, String> _separators = {
   'פלוס': 'plus',
   'ופלוס': 'plus',
   'ארוחת': ',',
+  'או': 'or',
+  'בלי': 'without',
+  'ללא': 'without',
 };
 
 final Map<String, String> _function = {
@@ -206,7 +217,7 @@ final _trailingPunct = RegExp(r'^(.*?)([,;.!?]+)$');
 // Abbreviations that end in a geresh ("כפ׳", "פרוס'", "יח׳"): spelled out
 // before the geresh is dropped.
 final _abbreviations = <(RegExp, String)>[
-  (RegExp('(?<=\\d)\\s*כ[\'׳’](?=\\s)'), ' כף'),
+  (RegExp('(?<=\\d)\\s*כ[\'׳’](?=\\s|\$|[,.;!?])'), ' כף'),
   (RegExp('(?<![$_letters])כפ[\'׳’]'), 'כף'),
   (RegExp('(?<![$_letters])פרוס[\'׳’]'), 'פרוסה'),
 ];
@@ -235,8 +246,47 @@ String _preClean(String text) {
       .replaceAll(_digitThenLetter, ' ')
       .replaceAll(_letterThenDigit, ' ')
       .replaceAll(_mealWord, ' , ');
-  return t;
+  return _splitNumberWords(t);
 }
+
+/// "אחד-עשר" / "שתים־עשרה" / "שלושהעשר" (a hyphen or nothing between the
+/// parts of a number) become separate words, which the number folding
+/// reads: "אחד עשר" -> 11.
+String _splitNumberWords(String t) {
+  bool isNumberWord(String w) {
+    final bare = w.startsWith('ו') ? w.substring(1) : w;
+    return _isNumberWord(w) || _isNumberWord(bare);
+  }
+
+  return t
+      .replaceAllMapped(RegExp('[$_letters]+(?:-[$_letters]+)+'), (m) {
+        final parts = m[0]!.split('-');
+        return parts.every(isNumberWord) ? parts.join(' ') : m[0]!;
+      })
+      .replaceAllMapped(_gluedTeen, (m) => '${m[1]} ${m[2]}');
+}
+
+bool _isNumberWord(String w) =>
+    _digitWords.containsKey(w) ||
+    _tensWords.containsKey(w) ||
+    _constructDigits.containsKey(w) ||
+    const {
+      'עשר',
+      'עשרה',
+      'מאה',
+      'מאות',
+      'מאתיים',
+      'אלף',
+      'אלפים',
+      'אלפיים',
+    }.contains(w);
+
+// A digit word and "עשר/עשרה" written as one word: "שלושהעשר", "אחתעשרה".
+final _gluedTeen = RegExp(
+  '(?<![$_letters])(אחד|אחת|שני|שתי|שניים|שנים|שתים|שתיים|שלוש|שלושה|ארבע|'
+  'ארבעה|חמש|חמישה|שש|שישה|שבע|שבעה|שמונה|תשע|תשעה)(עשרה|עשר)'
+  '(?![$_letters])',
+);
 
 // -------------------------------------------------------------- translation
 
@@ -244,9 +294,34 @@ String _preClean(String text) {
 /// ופרוסת לחם" -> "2 ביצים and slice לחם"). Text without Hebrew is returned
 /// unchanged, and translating twice gives the same result as once.
 String translateHebrew(String text) {
+  text = normalizeDigits(text);
   if (!hasHebrew(text)) return text.replaceAll(_invisible, '');
   return [for (final line in _preClean(text).split('\n')) _line(line)]
       .join('\n');
+}
+
+final _nonAsciiDigit = RegExp('[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]');
+
+/// Arabic-Indic (٣), Persian (۳) and full-width (３) digits as ASCII digits,
+/// and the Arabic decimal and thousands marks as "." and ",".
+String normalizeDigits(String text) {
+  if (!_nonAsciiDigit.hasMatch(text) &&
+      !text.contains('\u066B') &&
+      !text.contains('\u066C')) {
+    return text;
+  }
+  return text
+      .replaceAll('\u066B', '.')
+      .replaceAll('\u066C', ',')
+      .replaceAllMapped(_nonAsciiDigit, (m) {
+        final c = m[0]!.codeUnitAt(0);
+        final base = c >= 0xFF10
+            ? 0xFF10
+            : c >= 0x06F0
+            ? 0x06F0
+            : 0x0660;
+        return '${c - base}';
+      });
 }
 
 String _line(String line) {
@@ -340,9 +415,10 @@ void _word(String stem, List<String> out) {
         isFood ||
         (prefix == 'ו' && hebrewKnownWords.contains(rest))) {
       if (prefix.startsWith('ו')) out.add('and');
-      // "שניצל בפיתה": the food in a carrier is two items.
+      // "שניצל בפיתה", "פיתה בחומוס": the food in or on another food is two
+      // items, not one phrase with a dropped ב.
       if (prefix == 'ב' &&
-          _carriers.contains(rest) &&
+          (_carriers.contains(rest) || (isFood && !isFunction)) &&
           out.isNotEmpty &&
           hasHebrew(out.last) &&
           isKnownHebrewWord(out.last)) {
@@ -495,6 +571,17 @@ List<(String, String)> _foldNumbers(List<(String, String)> entries) {
         if (entries[k].$2.isNotEmpty) return k + 1;
       }
       return end;
+    }
+
+    // "2 אלף" -> 2000.
+    if (i + 1 < entries.length &&
+        entries[i].$2.isEmpty &&
+        _isDigits(stems[i]) &&
+        stems[i].length <= 6 &&
+        (stems[i + 1] == 'אלף' || stems[i + 1] == 'אלפים')) {
+      out.add(('${int.parse(stems[i]) * 1000}', entries[i + 1].$2));
+      i += 2;
+      continue;
     }
 
     final fr = _readFraction(stems, i);
@@ -716,6 +803,8 @@ const Map<String, String> _back = {
   'few': 'כמה',
   'with': 'עם',
   'plus': 'פלוס',
+  'or': 'או',
+  'without': 'בלי',
 };
 
 const Map<String, String> _backPlural = {

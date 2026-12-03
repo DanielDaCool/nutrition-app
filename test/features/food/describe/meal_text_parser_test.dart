@@ -1,3 +1,7 @@
+import 'package:nutrition_app/features/food/describe/food_matcher.dart';
+import 'package:nutrition_app/features/food/describe/describe_memory.dart';
+import 'package:nutrition_app/features/food/describe/describe_engine.dart';
+import 'package:nutrition_app/features/food/describe/builtin_foods.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nutrition_app/features/food/describe/meal_text_parser.dart';
 
@@ -177,5 +181,157 @@ void main() {
       'egg': 'egg',
     };
     words.forEach((plural, single) => expect(singularize(plural), single));
+  });
+
+  group('meal parsing sweep (English)', () {
+    final engine = DescribeEngine([
+      for (final b in builtinFoods) FoodCandidate.builtin(b),
+    ], DescribeMemory.empty);
+    ParsedItem one(String t) => engine.parse(t).items.single;
+
+    test('thousands separators', () {
+      const grams = {
+        '1,000 g rice': 1000.0,
+        '1.000 g rice': 1000.0,
+        '1,000ml milk': 1000.0,
+        '12,500 g rice': 12500.0,
+        '1.000.000 g rice': 1000000.0,
+        'rice 1,000': 1000.0,
+        // a lone separator before kg / l / cups is a decimal
+        '2.500 kg rice': 2500.0,
+        '1,250 l milk': 1250.0,
+        // decimals stay decimals
+        '1,5 kg rice': 1500.0,
+        '1.5 kg rice': 1500.0,
+        '0,250 kg rice': 250.0,
+        '0.250 kg rice': 250.0,
+      };
+      grams.forEach((text, g) {
+        expect(one(text).grams, closeTo(g, 1e-6), reason: text);
+      });
+      expect(parsePhrase('1.250 cups rice')!.quantity, 1.25);
+      expect(parsePhrase('1,5 cups rice')!.quantity, 1.5);
+    });
+
+    test('non-ASCII digits', () {
+      expect(parsePhrase('\u0663 eggs')!.quantity, 3);
+      expect(parsePhrase('\u06F3 eggs')!.quantity, 3);
+      expect(parsePhrase('\uFF13 eggs')!.quantity, 3);
+      expect(parsePhrase('\u0661\u066B\u0665 cups rice')!.quantity, 1.5);
+    });
+
+    test('count times amount', () {
+      for (final t in [
+        '3 x 100g chicken',
+        '3*100g chicken',
+        '100g x 3 chicken',
+      ]) {
+        final p = parsePhrase(t)!;
+        expect((p.quantity, p.unit), (300.0, MeasureUnit.gram), reason: t);
+        expect(p.foodText, 'chicken', reason: t);
+      }
+      expect(one('3 x 2 eggs').quantity, 6);
+      expect(parsePhrase('2x eggs')!.quantity, 2);
+      expect(parsePhrase('eggs x3')!.quantity, 3);
+    });
+
+    test('"or" keeps both items but flags them', () {
+      final r = engine.parse('rice or chicken').items;
+      expect(r, hasLength(2));
+      expect(r.every((i) => i.phrase.isAlternative && i.needsLook), isTrue);
+      final mixed = engine.parse('2 eggs, rice or chicken').items;
+      expect(mixed.map((i) => i.phrase.isAlternative), [false, true, true]);
+      // "2 or 3 eggs" is one item
+      expect(one('2 or 3 eggs').quantity, 3);
+    });
+
+    test('"without" drops what follows', () {
+      expect(
+        parseMealText('coffee without sugar').phrases.single.foodText,
+        'coffee',
+      );
+      expect(parseMealText('2 eggs, no salt').phrases, hasLength(1));
+      expect(
+        parseMealText('coffee without sugar and a banana').phrases,
+        hasLength(2),
+      );
+    });
+
+    test('".5", 1/0, bullets, number words', () {
+      expect(parsePhrase('.5 cup rice')!.quantity, 0.5);
+      expect(parsePhrase('1/0 cup rice')!.foodText, 'rice');
+      expect(parseMealText('* 2 eggs').phrases, hasLength(1));
+      expect(parsePhrase('twenty eggs')!.quantity, 20);
+      expect(parsePhrase('twenty five almonds')!.quantity, 25);
+      expect(parsePhrase('two hundred g rice')!.quantity, 200);
+      expect(parsePhrase('a third of a cake')!.quantity, closeTo(1 / 3, 1e-9));
+      expect(parsePhrase('three quarters of a pizza')!.quantity, 0.75);
+    });
+
+    test('bags are servings', () {
+      final p = parsePhrase('bamba 1 bag')!;
+      expect((p.quantity, p.unit), (1.0, MeasureUnit.serving));
+      expect(p.foodText, 'bamba');
+    });
+
+    test('a cooking word after the amount stays with the food', () {
+      final r = parseMealText('pasta 200g cooked').phrases;
+      expect(r, hasLength(1));
+      expect(r.single.quantity, 200);
+      expect(parseMealText('yogurt 2 tbsp honey').phrases, hasLength(2));
+    });
+
+    test('water is a food', () {
+      expect(one('1.5l water').match!.candidate.builtinKey, 'water');
+      expect(one('water').grams, 240);
+    });
+
+    test('zero, tiny and huge amounts get a look', () {
+      expect(one('0 eggs').needsLook, isTrue);
+      expect(one('almonds').needsLook, isTrue);
+      final huge = one('99999999999 g rice');
+      expect(huge.grams, 1000000);
+      expect(huge.needsLook, isTrue);
+      final inf = one('${'9' * 400} g rice');
+      expect(inf.grams!.isFinite, isTrue);
+      expect(inf.macros!.kcal.isFinite, isTrue);
+    });
+
+    test('odd input never throws', () {
+      for (final t in [
+        '',
+        ' ',
+        ',,,',
+        '1/0',
+        '0/0 eggs',
+        '-',
+        '- - -',
+        '.',
+        '%',
+        '5%',
+        'x',
+        'x x x',
+        '1,000,',
+        '1,,000 g rice',
+        'a ' * 5000,
+        '1,' * 3000,
+        'rice and ' * 2000,
+        '9' * 5000,
+      ]) {
+        final r = engine.parse(t);
+        for (final i in r.items) {
+          expect(i.quantity.isNaN, isFalse, reason: t);
+          expect(i.grams?.isFinite ?? true, isTrue, reason: t);
+        }
+      }
+    });
+
+    test('parsing twice gives the same keys', () {
+      const t = '2 eggs, rice or chicken, 1,000 g rice, coffee without sugar';
+      expect(
+        [for (final i in engine.parse(t).items) i.key],
+        [for (final i in engine.parse(t).items) i.key],
+      );
+    });
   });
 }

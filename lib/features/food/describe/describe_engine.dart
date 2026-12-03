@@ -52,12 +52,17 @@ class ParsedItem {
   String? get gramsExplanation => estimate?.explanation;
 
   /// Worth a second look: no confident food, a guessed weight, or an amount
-  /// big enough that it's probably misread ("10 bamba" as ten bags).
+  /// big enough that it's probably misread ("10 bamba" as ten bags), an
+  /// amount of zero, one side of an "or", or a food with no amount that came
+  /// out as a few grams ("almonds" as one nut).
   bool get needsLook =>
       match == null ||
       !match!.isConfident ||
       estimate?.confidence == WeightConfidence.guess ||
-      (macros?.kcal ?? 0) > suspiciousKcal;
+      (macros?.kcal ?? 0) > suspiciousKcal ||
+      phrase.isAlternative ||
+      (phrase.quantityGiven && phrase.quantity <= 0) ||
+      (!phrase.quantityGiven && (grams ?? double.infinity) < 10);
 
   /// One item above this many kcal gets a "check this" hint.
   static const suspiciousKcal = 1000.0;
