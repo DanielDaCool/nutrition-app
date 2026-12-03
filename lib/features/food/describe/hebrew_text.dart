@@ -431,12 +431,13 @@ void _moveAmountBeforeCarrier(List<String> t, int at) {
     start--;
   }
   if (t.sublist(start, at).any(_hasNumber)) return;
-  // "גבינה בלחם 2 פרוסות": a slice amount at the end belongs to the bread
-  // the cheese is in, not to the cheese.
+  // "גבינה בלחם 2 פרוסות", "בשר בפיתה 2": a bare count or a count unit at
+  // the end belongs to the carrier; only a weight or volume ("עוף בפיתה
+  // 200 גרם") belongs to the first food.
   if (at + 1 < t.length &&
       _carriers.contains(t[at + 1]) &&
       end > at + 2 &&
-      _sliceUnits.contains(t[end - 1])) {
+      !_measureUnits.contains(t[end - 1])) {
     return;
   }
   // number + optional unit at the end of the second segment
@@ -450,7 +451,7 @@ void _moveAmountBeforeCarrier(List<String> t, int at) {
   t.insertAll(at, amount);
 }
 
-const _sliceUnits = {'slice', 'slices', 'piece', 'pieces'};
+const _measureUnits = {'g', 'kg', 'ml', 'l'};
 
 bool _isNumber(String s) => RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(s);
 

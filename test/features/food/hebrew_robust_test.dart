@@ -568,6 +568,28 @@ void main() {
       expect(b.first.quantity, 2);
     });
 
+    test('a bare count after "food in carrier" goes to the carrier', () {
+      for (final (t, k, n) in [
+        ('בשר בפיתה 2', 'pita', 2),
+        ('שניצל בפיתה 2', 'pita', 2),
+        ('פלאפל בפיתה 3', 'pita', 3),
+      ]) {
+        final r = _items(t);
+        expect(r, hasLength(2), reason: t);
+        expect(_key(r[1]), k, reason: t);
+        expect(r[1].quantity, n, reason: t);
+        expect(r[0].quantity, 1, reason: t);
+      }
+      final w = _items('עוף בפיתה 200 גרם');
+      expect(w[0].grams, 200);
+      expect(w[1].quantity, 1);
+      final h = _items('פיתה בחומוס 2');
+      expect(h.map(_key), ['pita', 'hummus']);
+      expect(h[0].quantity, 2);
+      final p = _items('אפונה בטחינה 2 יחידות');
+      expect(p.first.quantity, 2);
+    });
+
     test('בלי / ללא drop what follows', () {
       expect(_items('קפה בלי סוכר'), hasLength(1));
       expect(_items('קפה ללא סוכר וחלב'), hasLength(2));
