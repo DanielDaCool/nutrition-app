@@ -181,6 +181,47 @@ const _carriers = {
   'טוסט',
 };
 
+/// Words after a ב that describe how the food is made or served, not a
+/// second food: "עוף ברוטב", "ביצה בעין", "פירה בחמאה" stay one item.
+const _modifierAfterB = {
+  'רוטב',
+  'שמנת',
+  'פירות',
+  'עין',
+  'שמן',
+  'מים',
+  'תבלינים',
+  'ציפוי',
+  'גריל',
+  'תנור',
+  'סיר',
+  'צלי',
+  'אפייה',
+};
+
+/// Foods that are a real second item when they follow "X ב" ("אורז בעדשים").
+/// Other foods after a ב split only when the first food is a bread ("לחם
+/// בחמאה"): when ambiguous one item beats an invented extra row.
+const _sideAfterB = {
+  'עדשים',
+  'אפונה',
+  'שעועית',
+  'אורז',
+  'פסטה',
+  'קוסקוס',
+  'חומוס',
+  'טחינה',
+};
+
+/// Whether a ב-prefixed word after a food is a second food.
+bool _splitsAfterB(String rest, bool isFood, List<String> out) {
+  if (_modifierAfterB.contains(rest)) return false;
+  if (_carriers.contains(rest)) return true;
+  if (!isFood) return false;
+  if (out.isNotEmpty && _carriers.contains(out.last)) return true;
+  return _sideAfterB.contains(rest);
+}
+
 // ---------------------------------------------------------------- pre-pass
 
 // Bidi marks and zero-width characters, which the text may carry from an RTL
@@ -390,6 +431,14 @@ void _moveAmountBeforeCarrier(List<String> t, int at) {
     start--;
   }
   if (t.sublist(start, at).any(_hasNumber)) return;
+  // "גבינה בלחם 2 פרוסות": a slice amount at the end belongs to the bread
+  // the cheese is in, not to the cheese.
+  if (at + 1 < t.length &&
+      _carriers.contains(t[at + 1]) &&
+      end > at + 2 &&
+      _sliceUnits.contains(t[end - 1])) {
+    return;
+  }
   // number + optional unit at the end of the second segment
   var j = end;
   if (j > at + 1 && _unitTokens.contains(t[j - 1])) j--;
@@ -400,6 +449,8 @@ void _moveAmountBeforeCarrier(List<String> t, int at) {
   t.removeRange(j, end);
   t.insertAll(at, amount);
 }
+
+const _sliceUnits = {'slice', 'slices', 'piece', 'pieces'};
 
 bool _isNumber(String s) => RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(s);
 
@@ -463,7 +514,7 @@ void _word(String stem, List<String> out) {
       // "שניצל בפיתה", "פיתה בחומוס": the food in or on another food is two
       // items, not one phrase with a dropped ב.
       if (prefix == 'ב' &&
-          (_carriers.contains(rest) || (isFood && !isFunction)) &&
+          _splitsAfterB(rest, isFood && !isFunction, out) &&
           out.isNotEmpty &&
           hasHebrew(out.last) &&
           isKnownHebrewWord(out.last)) {

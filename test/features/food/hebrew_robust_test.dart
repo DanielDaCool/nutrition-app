@@ -528,6 +528,46 @@ void main() {
       expect(_items('טונה במים'), hasLength(1));
     });
 
+    test('ב before a sauce, topping or cooking word stays one item', () {
+      const grams = {
+        'עוף ברוטב 200 גרם': 200.0,
+        'אורז ברוטב': null,
+        'פסטה ברוטב 150 גרם': 150.0,
+        'פסטה בשמנת': null,
+        'יוגורט בפירות': null,
+        'ביצה בעין': null,
+        'פירה בחמאה 200 גרם': 200.0,
+        'עוף בתנור 200 גרם': 200.0,
+        'דג בגריל': null,
+        'טונה בשמן': null,
+      };
+      grams.forEach((t, g) {
+        final r = _items(t);
+        expect(r, hasLength(1), reason: t);
+        if (g != null) expect(r.single.grams, g, reason: t);
+      });
+      expect(_key(_items('פסטה ברוטב 150 גרם').single), 'pasta');
+      expect(_key(_items('עוף ברוטב 200 גרם').single), 'chicken_breast');
+    });
+
+    test('ב still splits a carrier or a real side', () {
+      expect(_items('שניצל בפיתה').map(_key), ['schnitzel', 'pita']);
+      expect(_items('פלאפל בפיתה').map(_key), ['falafel', 'pita']);
+      expect(_items('לחם בחמאה').map(_key), ['white_bread', 'butter']);
+      expect(_items('2 פיתות בחומוס').map(_key), ['pita', 'hummus']);
+      expect(_items('אורז בעדשים'), hasLength(2));
+    });
+
+    test('a slice amount after "cheese in bread" goes to the bread', () {
+      final r = _items('גבינה בלחם 2 פרוסות');
+      expect(r.map(_key), ['yellow_cheese', 'white_bread']);
+      expect(r[1].quantity, 2);
+      expect(r[0].grams, isNot(r[1].grams));
+      final b = _items('לחם בגבינה 2 פרוסות');
+      expect(b.map(_key), ['white_bread', 'yellow_cheese']);
+      expect(b.first.quantity, 2);
+    });
+
     test('בלי / ללא drop what follows', () {
       expect(_items('קפה בלי סוכר'), hasLength(1));
       expect(_items('קפה ללא סוכר וחלב'), hasLength(2));
