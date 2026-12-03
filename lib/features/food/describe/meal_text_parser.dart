@@ -97,6 +97,15 @@ class ParsedPhrase {
   /// ate one of them, so the item needs a look.
   final bool isAlternative;
 
+  /// The same phrase with no food words: shown as not understood.
+  ParsedPhrase withoutFood() => ParsedPhrase(
+    original: original,
+    quantity: quantity,
+    unit: unit,
+    foodText: '',
+    quantityGiven: quantityGiven,
+  );
+
   ParsedPhrase asAlternative() => ParsedPhrase(
     original: original,
     quantity: quantity,
@@ -392,11 +401,23 @@ MealTextParse parseMealText(
   String text, {
   Iterable<String> keepTogether = const [],
 }) {
-  var t = _normalize(text);
+  var t = _normalize(text).replaceAll(RegExp(r'[ \t]+'), ' ');
 
   // The meal comes from where the user tapped, so "for breakfast" is just
   // dropped rather than read as a food.
   t = t.replaceAll(_mealWords, ' , ');
+
+  // "with no sugar" is "without sugar"; "fat free yogurt" is "0% yogurt".
+  t = t
+      .replaceAll(RegExp(r'\bwith\s+(?:no|without)\b'), ' without ')
+      .replaceAll(
+        RegExp(r'\b(?:fat[\s-]?free|non[\s-]?fat|zero[\s-]?fat)\b'),
+        ' 0% ',
+      )
+      .replaceAllMapped(
+        RegExp(r'\b(no|without)-([a-z]+)(?:-([a-z]+))?\b'),
+        (m) => '${m[1]} ${m[2]}${m[3] == null ? '' : ' ${m[3]}'}',
+      );
 
   // Protect "coffee with milk" and similar names from the separators.
   for (final raw in keepTogether) {
@@ -417,11 +438,21 @@ MealTextParse parseMealText(
   for (var g = 0; g < groups.length; g++) {
     final group = <ParsedPhrase>[];
     for (final raw in groups[g].split(_separators)) {
-      // "coffee without sugar", "no salt": what comes after is not eaten.
-      final part = raw.split(_withoutWord).first;
-      for (final run in _splitRuns(part)) {
+      // "coffee without sugar", "no salt": the negated words are not eaten.
+      final negated = _dropNegated(raw);
+      var any = false;
+      for (final run in _splitRuns(negated.kept)) {
         final p = parsePhrase(run.replaceAll('_', ' '));
-        if (p != null) group.add(p);
+        if (p != null) {
+          group.add(p);
+          any = true;
+        }
+      }
+      // Nothing left but the negated words ("בלי בצל"): show the phrase as
+      // not understood rather than losing it.
+      if (!any && negated.dropped) {
+        final p = parsePhrase(raw.replaceAll('_', ' '));
+        if (p != null) group.add(p.withoutFood());
       }
     }
     if (groups.length > 1 && group.isNotEmpty) {
@@ -436,7 +467,80 @@ MealTextParse parseMealText(
 }
 
 final _orWord = RegExp(r'\bor\b');
-final _withoutWord = RegExp(r'\b(?:without|no)\b');
+
+/// Removes what a "without"/"no" clause negates from [part]: "coffee
+/// without sugar 2 cups" keeps "coffee 2 cups", so an amount after the
+/// negated words still belongs to the food before them. A part that starts
+/// with the negation ("no sugar added yogurt", "without salt 2 eggs") drops
+/// just the negated word and keeps the food that follows. A negated "fat"
+/// leaves "0%" behind ("yogurt without fat" -> "yogurt 0%"). [dropped] is
+/// true when anything was removed.
+({String kept, bool dropped}) _dropNegated(String part) {
+  final toks = [
+    for (final w in part.trim().split(RegExp(r'\s+')))
+      if (w.isNotEmpty) w,
+  ];
+  String edge(int i) => toks[i].replaceAll(_tokenEdge, '');
+  bool neg(int i) => edge(i) == 'without' || edge(i) == 'no';
+  if (!toks.indexed.any((e) => neg(e.$1))) return (kept: part, dropped: false);
+
+  bool isAmountStart(int i) {
+    final t = edge(i);
+    return _numberValue(t) != null || t == 'x';
+  }
+
+  bool hasFood(List<String> words) => words.any((w) {
+    final t = w.replaceAll(_tokenEdge, '');
+    return t.isNotEmpty &&
+        _numberValue(t) == null &&
+        !_fillers.contains(t) &&
+        t != 'x' &&
+        !_unitWords.containsKey(t);
+  });
+
+  final kept = <String>[];
+  var i = 0;
+  while (i < toks.length) {
+    if (!neg(i)) {
+      kept.add(toks[i++]);
+      continue;
+    }
+    final clauseStart = ++i;
+    if (!hasFood(kept)) {
+      // Leading: "no sugar added yogurt": the negated word is one noun
+      // (with "added" around it), and the food follows.
+      if (i < toks.length && isAmountStart(i)) {
+        i = toks.length; // "without 2 eggs": all of it is negated
+      } else {
+        if (i < toks.length && edge(i) == 'added') i++;
+        if (i < toks.length && !neg(i)) i++;
+        if (i < toks.length && edge(i) == 'added') i++;
+      }
+    } else {
+      // After a food: the negated words run to the next amount or negation.
+      while (i < toks.length && !isAmountStart(i) && !neg(i)) {
+        i++;
+      }
+    }
+    if (toks
+        .sublist(clauseStart, i)
+        .any((w) => const {'fat', 'שומן'}.contains(w))) {
+      kept.add('0%');
+    }
+  }
+  return (kept: kept.join(' '), dropped: true);
+}
+
+const _cannedFoods = {
+  'tuna',
+  'sardine',
+  'sardines',
+  'salmon',
+  'anchovy',
+  'anchovies',
+  'mackerel',
+  'herring',
+};
 
 /// Splits a part with several foods and no separator between them: "2
 /// bananas 1 apple" before the "1", "eggs 3 toast 2" before "toast". Written
@@ -481,9 +585,17 @@ List<String> _splitRuns(String part) {
     if (a != null &&
         a.unit != null &&
         a.end < tokens.length &&
-        (tokens.sublist(a.end).every(_foodModifiers.contains) ||
-            tokens[a.end] == 'in')) {
+        tokens.sublist(a.end).every(_foodModifiers.contains)) {
       return [part];
+    }
+    // "pasta 200g in oil": the food and the oil are two items, unless the
+    // food comes in it ("tuna 100g in oil").
+    if (a != null &&
+        a.unit != null &&
+        a.end + 1 < tokens.length &&
+        tokens[a.end] == 'in') {
+      if (_cannedFoods.contains(tokens[lastNum - 1])) return [part];
+      return [raw.sublist(0, a.end).join(' '), raw.sublist(a.end).join(' ')];
     }
   }
 
@@ -554,6 +666,7 @@ String _normalize(String text) {
       .replaceAll(_symbols, ' ')
       .replaceAll(RegExp('[\u2013\u2014\u2212]'), '-')
       // "w/ milk", "w/o sugar", "chicken/rice": a slash that isn't a fraction
+      .replaceAllMapped(RegExp(r'(\d)\s+/\s+(\d)'), (m) => '${m[1]}/${m[2]}')
       .replaceAll(RegExp(r'\bw/o\b'), ' without ')
       .replaceAll(RegExp(r'\bw/(?=\s|[a-z])'), ' with ')
       .replaceAll(RegExp(r'(?<!\d)/|/(?!\d)'), ' , ')

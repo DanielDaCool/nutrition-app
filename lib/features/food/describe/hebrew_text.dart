@@ -299,6 +299,12 @@ final _gluedTeen = RegExp(
 String translateHebrew(String text) {
   text = normalizeDigits(text);
   if (!hasHebrew(text)) return text.replaceAll(_invisible, '');
+  // No Hebrew word is this long; a paste of one repeated letter would
+  // otherwise cost a full comparison per letter.
+  text = text.replaceAllMapped(
+    RegExp(r'\S{41,}'),
+    (m) => hasHebrew(m[0]!) ? m[0]!.substring(0, 40) : m[0]!,
+  );
   return [for (final line in _preClean(text).split('\n')) _line(line)]
       .join('\n');
 }
@@ -345,21 +351,57 @@ String _line(String line) {
     entries.add((stem, punct));
   }
   final out = <String>[];
+  final carrierWith = <int>[];
   for (final (stem, punct) in _foldNumbers(entries)) {
     if (!hasHebrew(stem)) {
       out.add(stem);
     } else {
+      final before = out.length;
       _word(stem, out);
+      // A "with" that came from a ב prefix ("בחמאה"), not from "עם".
+      if (out.length > before && out[before] == 'with' && stem != 'עם') {
+        carrierWith.add(before);
+      }
     }
     for (final p in punct.split('')) {
       out.add(p);
     }
+  }
+  for (final at in carrierWith) {
+    _moveAmountBeforeCarrier(out, at);
   }
   _proteinPowder(out);
   _foldHalves(out);
   _shareFood(out);
   return out.join(' ');
 }
+
+/// "לחם בחמאה 2 פרוסות" is "לחם with חמאה 2 slices": the amount at the end
+/// belongs to the first food, so it moves in front of the "with" at [at]
+/// ("לחם 2 slices with חמאה"). Left alone when the first food already has
+/// an amount or the second is only an amount.
+void _moveAmountBeforeCarrier(List<String> t, int at) {
+  var end = at + 1;
+  while (end < t.length && !_isBoundary(t[end])) {
+    end++;
+  }
+  var start = at;
+  while (start > 0 && !_isBoundary(t[start - 1])) {
+    start--;
+  }
+  if (t.sublist(start, at).any(_hasNumber)) return;
+  // number + optional unit at the end of the second segment
+  var j = end;
+  if (j > at + 1 && _unitTokens.contains(t[j - 1])) j--;
+  if (j <= at + 1 || !_isNumber(t[j - 1])) return;
+  j--;
+  if (j <= at + 1) return;
+  final amount = t.sublist(j, end);
+  t.removeRange(j, end);
+  t.insertAll(at, amount);
+}
+
+bool _isNumber(String s) => RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(s);
 
 /// "11 and 12 ביצים" (from two glued number words): the food belongs to both
 /// numbers, so "11 ביצים and 12 ביצים". Only when the first number stands
@@ -713,6 +755,9 @@ int hebrewEditDistance(String a, String b, int limit) {
 /// (לימון, שוקו, שוקולד) is never "corrected" into another.
 bool isHebrewTypoOf(String said, String word) {
   if (said == word || said.length < 4 || word.length < 4) return false;
+  // Too far apart in length to be within two edits (and keeps a very long
+  // word from costing a full comparison against every food word).
+  if ((said.length - word.length).abs() > 2) return false;
   if (!RegExp('^[$_letters]+\$').hasMatch(said)) return false;
   if (isKnownHebrewWord(said)) return false;
   final d = hebrewEditDistance(said, word, 2);

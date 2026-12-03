@@ -250,7 +250,10 @@ void main() {
         parseMealText('coffee without sugar').phrases.single.foodText,
         'coffee',
       );
-      expect(parseMealText('2 eggs, no salt').phrases, hasLength(1));
+      // a lone "no salt" is shown as not understood, not lost
+      final lone = parseMealText('2 eggs, no salt').phrases;
+      expect(lone, hasLength(2));
+      expect(lone.last.foodText, isEmpty);
       expect(
         parseMealText('coffee without sugar and a banana').phrases,
         hasLength(2),
@@ -372,6 +375,121 @@ void main() {
         'tea',
       );
       expect(engine.parse('2 cups tea').items.single.grams, 480);
+    });
+  });
+
+  group('negation, "in" and carriers keep what was said', () {
+    final engine = DescribeEngine([
+      for (final b in builtinFoods) FoodCandidate.builtin(b),
+    ], DescribeMemory.empty);
+    String? key(ParsedItem i) => i.match?.candidate.builtinKey;
+
+    test('an amount after "without/no" stays with the food before it', () {
+      const grams = {
+        'bread without gluten 2 slices': 60,
+        'chicken without skin 200g': 200,
+        'פסטה בלי רוטב 200 גרם': 200,
+        'קפה בלי סוכר 2 כוסות': 480,
+        'cereal no milk 40g': 40,
+        'rice w/o sauce 200g': 200,
+        'milk no sugar 200 ml': 200,
+        'חלב ללא לקטוז 200 מל': 200,
+        'עוף בלי עור 200 גרם': 200,
+      };
+      grams.forEach((text, g) {
+        final r = engine.parse(text);
+        expect(r.items, hasLength(1), reason: text);
+        expect(r.items.single.grams, g, reason: text);
+      });
+      expect(
+        key(engine.parse('coffee without sugar 2 cups').items.single),
+        'coffee_black',
+      );
+    });
+
+    test('a phrase that starts with the negation keeps the food after it', () {
+      const foods = {
+        'no sugar added yogurt': 'yogurt',
+        'no-sugar-added yogurt': 'yogurt',
+        'no bake cookies': 'cookie',
+        'without sugar coffee': 'coffee_black',
+      };
+      foods.forEach((text, k) {
+        final r = engine.parse(text);
+        expect(r.items.map(key), [k], reason: text);
+      });
+      expect(engine.parse('without salt 2 eggs').items.single.grams, 100);
+      // fat-free yogurt: the 0% one
+      for (final t in ['no fat yogurt', 'no-fat yogurt', 'fat free yogurt']) {
+        expect(key(engine.parse(t).items.single), 'greek_yogurt_0', reason: t);
+      }
+      // no 0% milk: the plain milk, flagged
+      final milk = engine.parse('fat free milk 200ml').items.single;
+      expect(key(milk), startsWith('milk'));
+      expect(milk.needsLook, isTrue);
+    });
+
+    test('nothing left after the negation is reported as unrecognized', () {
+      for (final t in ['בלי בצל', 'no sugar', 'without', 'w/o sugar']) {
+        final r = engine.parse(t);
+        expect(r.items, isEmpty, reason: t);
+        expect(r.unrecognized, hasLength(1), reason: t);
+      }
+    });
+
+    test('"in oil" is a second item unless the food comes in it', () {
+      for (final t in [
+        'pasta 200 grams in oil',
+        'pasta 200g in olive oil',
+        'potatoes 200g in oil',
+      ]) {
+        final r = engine.parse(t);
+        expect(r.items, hasLength(2), reason: t);
+        expect(r.items.first.grams, 200, reason: t);
+        expect(key(r.items.last), 'olive_oil', reason: t);
+      }
+      expect(engine.parse('cheese 2 slices in bread').items.map(key), [
+        'yellow_cheese',
+        'white_bread',
+      ]);
+      expect(
+        engine.parse('2 slices of cheese in a roll').items.first.match,
+        isNotNull,
+      );
+      for (final t in [
+        'tuna 100g in oil',
+        'tuna in oil',
+        'tuna 1 can in oil',
+      ]) {
+        expect(engine.parse(t).items.map(key), ['tuna_oil'], reason: t);
+      }
+    });
+
+    test(
+      'a trailing amount after a Hebrew carrier belongs to the first food',
+      () {
+        final bread = engine.parse('לחם בחמאה 2 פרוסות').items;
+        expect(bread.map(key), ['white_bread', 'butter']);
+        expect(bread.first.grams, 60);
+        final pita = engine.parse('פיתה בחומוס 2').items;
+        expect(pita.map(key), ['pita', 'hummus']);
+        expect(pita.first.quantity, 2);
+      },
+    );
+
+    test('"mint" alone is not silently tea', () {
+      final r = engine.parse('mint');
+      expect(r.items.single.match, isNull);
+    });
+
+    test('a very long run of one letter is cheap', () {
+      final sw = Stopwatch()..start();
+      parseMealText('ב' * 5000);
+      expect(sw.elapsedMilliseconds, lessThan(500));
+    });
+
+    test('"coffee w/ milk" stays one item', () {
+      expect(engine.parse('coffee w/ milk').items.map(key), ['coffee_milk']);
     });
   });
 }
