@@ -17,14 +17,12 @@ Future<StepGoalSettings> loadStepGoalSettings(AppDatabase db) async {
 }
 
 /// Persists [settings].
-Future<void> saveStepGoalSettings(
-  AppDatabase db,
-  StepGoalSettings settings,
-) => db
-    .into(db.keyValues)
-    .insertOnConflictUpdate(
-      KeyValuesCompanion.insert(
-        key: _stepGoalKey,
-        value: '${settings.stepGoal}',
-      ),
-    );
+Future<void> saveStepGoalSettings(AppDatabase db, StepGoalSettings settings) =>
+    db
+        .into(db.keyValues)
+        .insertOnConflictUpdate(
+          KeyValuesCompanion.insert(
+            key: _stepGoalKey,
+            value: '${settings.stepGoal}',
+          ),
+        );

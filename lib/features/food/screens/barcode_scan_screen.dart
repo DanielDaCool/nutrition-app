@@ -75,9 +75,7 @@ class _BarcodeScanScreenState extends ConsumerState<BarcodeScanScreen> {
                 return IconButton(
                   tooltip: isOn ? 'Turn torch off' : 'Turn torch on',
                   icon: Icon(
-                    isOn
-                        ? Icons.flashlight_on
-                        : Icons.flashlight_on_outlined,
+                    isOn ? Icons.flashlight_on : Icons.flashlight_on_outlined,
                     color: isOn ? Theme.of(context).colorScheme.primary : null,
                   ),
                   onPressed: () => _controller.toggleTorch(),

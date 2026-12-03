@@ -347,14 +347,8 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 220, proteinG: 6, fatG: 12, carbsG: 26),
-    ingredients: [
-      '1 apple, sliced',
-      '1.5 tbsp peanut butter',
-    ],
-    steps: [
-      'Slice the apple.',
-      'Serve with peanut butter for dipping.',
-    ],
+    ingredients: ['1 apple, sliced', '1.5 tbsp peanut butter'],
+    steps: ['Slice the apple.', 'Serve with peanut butter for dipping.'],
   ),
   Recipe(
     id: 'snack-8',
@@ -362,11 +356,7 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 240, proteinG: 28, fatG: 4, carbsG: 26),
-    ingredients: [
-      '1 scoop protein powder',
-      '1 banana',
-      '250ml milk',
-    ],
+    ingredients: ['1 scoop protein powder', '1 banana', '250ml milk'],
     steps: [
       'Blend protein powder, banana and milk until smooth.',
       'Pour into a glass and serve.',
@@ -378,10 +368,7 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 190, proteinG: 9, fatG: 10, carbsG: 16),
-    ingredients: [
-      '6 rice crackers',
-      '50g Bulgarian cheese',
-    ],
+    ingredients: ['6 rice crackers', '50g Bulgarian cheese'],
     steps: [
       'Top rice crackers with crumbled Bulgarian cheese.',
       'Serve immediately.',
@@ -393,14 +380,8 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 210, proteinG: 6, fatG: 15, carbsG: 14),
-    ingredients: [
-      '25g mixed nuts',
-      '3 dried apricots',
-    ],
-    steps: [
-      'Combine nuts and dried apricots in a small bowl.',
-      'Serve as is.',
-    ],
+    ingredients: ['25g mixed nuts', '3 dried apricots'],
+    steps: ['Combine nuts and dried apricots in a small bowl.', 'Serve as is.'],
   ),
   Recipe(
     id: 'snack-11',
@@ -408,11 +389,7 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 230, proteinG: 14, fatG: 11, carbsG: 20),
-    ingredients: [
-      '170g Greek yogurt',
-      '1 tsp honey',
-      '10g walnuts, chopped',
-    ],
+    ingredients: ['170g Greek yogurt', '1 tsp honey', '10g walnuts, chopped'],
     steps: [
       'Spoon yogurt into a bowl.',
       'Drizzle with honey and top with chopped walnuts.',
@@ -424,11 +401,7 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 110, proteinG: 9, fatG: 7, carbsG: 3),
-    ingredients: [
-      '1 egg, boiled',
-      '5 cherry tomatoes',
-      'Pinch of salt',
-    ],
+    ingredients: ['1 egg, boiled', '5 cherry tomatoes', 'Pinch of salt'],
     steps: [
       'Boil the egg for 8 minutes, then peel.',
       'Serve with cherry tomatoes and a pinch of salt.',
@@ -472,14 +445,8 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 210, proteinG: 5, fatG: 9, carbsG: 30),
-    ingredients: [
-      '1 banana, sliced',
-      '1 tbsp tahini',
-    ],
-    steps: [
-      'Slice the banana onto a plate.',
-      'Drizzle with tahini and serve.',
-    ],
+    ingredients: ['1 banana, sliced', '1 tbsp tahini'],
+    steps: ['Slice the banana onto a plate.', 'Drizzle with tahini and serve.'],
   ),
   Recipe(
     id: 'snack-16',
@@ -487,10 +454,7 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 120, proteinG: 11, fatG: 5, carbsG: 9),
-    ingredients: [
-      '150g edamame, in pods',
-      'Sea salt',
-    ],
+    ingredients: ['150g edamame, in pods', 'Sea salt'],
     steps: [
       'Steam or boil edamame for 4-5 minutes.',
       'Sprinkle with sea salt and serve warm.',
@@ -502,15 +466,8 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 200, proteinG: 9, fatG: 10, carbsG: 20),
-    ingredients: [
-      '6 whole wheat crackers',
-      '60g labneh',
-      'Pinch of za\'atar',
-    ],
-    steps: [
-      'Top crackers with labneh.',
-      'Sprinkle with za\'atar and serve.',
-    ],
+    ingredients: ['6 whole wheat crackers', '60g labneh', 'Pinch of za\'atar'],
+    steps: ['Top crackers with labneh.', 'Sprinkle with za\'atar and serve.'],
   ),
   Recipe(
     id: 'snack-18',
@@ -566,10 +523,7 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 190, proteinG: 5, fatG: 15, carbsG: 12),
-    ingredients: [
-      '20g dark chocolate (70%+)',
-      '15g almonds',
-    ],
+    ingredients: ['20g dark chocolate (70%+)', '15g almonds'],
     steps: [
       'Break chocolate into small pieces.',
       'Serve alongside the almonds.',
@@ -597,11 +551,7 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 160, proteinG: 4, fatG: 12, carbsG: 11),
-    ingredients: [
-      '1 bell pepper, sliced',
-      '2 tbsp tahini',
-      'Squeeze of lemon',
-    ],
+    ingredients: ['1 bell pepper, sliced', '2 tbsp tahini', 'Squeeze of lemon'],
     steps: [
       'Thin the tahini with lemon juice and a splash of water.',
       'Serve bell pepper slices with the tahini dip.',
@@ -613,10 +563,7 @@ const List<Recipe> recipeCatalogExtraSnack = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 180, proteinG: 7, fatG: 9, carbsG: 20),
-    ingredients: [
-      '3 dates, pitted',
-      '30g hard yellow cheese, cubed',
-    ],
+    ingredients: ['3 dates, pitted', '30g hard yellow cheese, cubed'],
     steps: [
       'Stuff each date with a small cube of cheese.',
       'Serve at room temperature.',

@@ -25,8 +25,7 @@ const List<Recipe> _coreCatalog = [
     name: 'Shakshuka',
     category: Meal.breakfast,
     servings: 2,
-    perServing:
-        Macros(kcal: 320, proteinG: 18, fatG: 20, carbsG: 16),
+    perServing: Macros(kcal: 320, proteinG: 18, fatG: 20, carbsG: 16),
     ingredients: [
       '4 eggs',
       '1 can crushed tomatoes',
@@ -482,14 +481,8 @@ const List<Recipe> _coreCatalog = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 200, proteinG: 4, fatG: 10, carbsG: 26),
-    ingredients: [
-      '3 dates, pitted',
-      '1 tbsp tahini',
-    ],
-    steps: [
-      'Split the dates open.',
-      'Dip or fill with tahini and serve.',
-    ],
+    ingredients: ['3 dates, pitted', '1 tbsp tahini'],
+    steps: ['Split the dates open.', 'Dip or fill with tahini and serve.'],
   ),
   Recipe(
     id: 'snack-3',
@@ -497,11 +490,7 @@ const List<Recipe> _coreCatalog = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 180, proteinG: 13, fatG: 13, carbsG: 4),
-    ingredients: [
-      '2 eggs, boiled',
-      '50g labneh',
-      'Pinch of za\'atar',
-    ],
+    ingredients: ['2 eggs, boiled', '50g labneh', 'Pinch of za\'atar'],
     steps: [
       'Boil the eggs for 8 minutes, then peel and halve.',
       'Dollop labneh alongside and sprinkle with za\'atar.',
@@ -513,12 +502,8 @@ const List<Recipe> _coreCatalog = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 160, proteinG: 4, fatG: 11, carbsG: 14),
-    ingredients: [
-      '40g halva',
-    ],
-    steps: [
-      'Slice a square of halva and serve.',
-    ],
+    ingredients: ['40g halva'],
+    steps: ['Slice a square of halva and serve.'],
   ),
   Recipe(
     id: 'snack-5',
@@ -526,11 +511,7 @@ const List<Recipe> _coreCatalog = [
     category: Meal.snack,
     servings: 1,
     perServing: Macros(kcal: 260, proteinG: 8, fatG: 12, carbsG: 32),
-    ingredients: [
-      '1 pita, cut into triangles',
-      '100g hummus',
-      'Olive oil',
-    ],
+    ingredients: ['1 pita, cut into triangles', '100g hummus', 'Olive oil'],
     steps: [
       'Toast pita triangles until crisp.',
       'Drizzle hummus with olive oil.',

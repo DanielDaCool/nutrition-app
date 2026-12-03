@@ -82,36 +82,42 @@ void main() {
     expect(await waitFor(container, weightTrendProvider, (_) => true), isEmpty);
   });
 
-  test('restore on the same day is one write, not delete-then-insert', () async {
-    final repo = container.read(weightRepositoryProvider);
-    await repo.upsert('2026-09-22', 89.0);
+  test(
+    'restore on the same day is one write, not delete-then-insert',
+    () async {
+      final repo = container.read(weightRepositoryProvider);
+      await repo.upsert('2026-09-22', 89.0);
 
-    // Watch every emission of the watched table between the two calls: a
-    // buggy delete-then-upsert would emit an intermediate map without
-    // '2026-09-22' before the real value comes back.
-    final seen = <Map<String, double>>[];
-    final sub = repo.watchAll().listen(seen.add);
-    await Future<void>.delayed(Duration.zero);
-    seen.clear();
+      // Watch every emission of the watched table between the two calls: a
+      // buggy delete-then-upsert would emit an intermediate map without
+      // '2026-09-22' before the real value comes back.
+      final seen = <Map<String, double>>[];
+      final sub = repo.watchAll().listen(seen.add);
+      await Future<void>.delayed(Duration.zero);
+      seen.clear();
 
-    await repo.restore(dayKey: '2026-09-22', weightKg: 88.5);
-    await Future<void>.delayed(Duration.zero);
-    await sub.cancel();
+      await repo.restore(dayKey: '2026-09-22', weightKg: 88.5);
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
 
-    expect(seen, isNotEmpty);
-    for (final m in seen) {
-      expect(m.containsKey('2026-09-22'), isTrue);
-    }
-    expect(seen.last['2026-09-22'], 88.5);
-  });
+      expect(seen, isNotEmpty);
+      for (final m in seen) {
+        expect(m.containsKey('2026-09-22'), isTrue);
+      }
+      expect(seen.last['2026-09-22'], 88.5);
+    },
+  );
 
-  test('restore with null weightKg removes the day (nothing to restore)', () async {
-    final repo = container.read(weightRepositoryProvider);
-    await repo.upsert('2026-09-22', 89.0);
-    await repo.restore(dayKey: '2026-09-22', weightKg: null);
-    final rows = await db.select(db.weighIns).get();
-    expect(rows, isEmpty);
-  });
+  test(
+    'restore with null weightKg removes the day (nothing to restore)',
+    () async {
+      final repo = container.read(weightRepositoryProvider);
+      await repo.upsert('2026-09-22', 89.0);
+      await repo.restore(dayKey: '2026-09-22', weightKg: null);
+      final rows = await db.select(db.weighIns).get();
+      expect(rows, isEmpty);
+    },
+  );
 
   test('restore also restores a moved day, atomically', () async {
     final repo = container.read(weightRepositoryProvider);

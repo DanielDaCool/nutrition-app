@@ -608,24 +608,30 @@ void main() {
   });
 
   group('gain direction', () {
-    test('below goal weight -> real surplus applied, unlike loss semantics', () {
-      // trendKg (85) <= goalWeightKg (95): under the old lose-only rule
-      // (trendKg <= goalWeightKg) this would be maintenance-locked, but for
-      // a gain goal it means "not there yet", so a real surplus applies.
-      final r = recommend(
-        EngineInput(
-          today: today,
-          profile: profile(goalWeightKg: 95, goalDirection: GoalDirection.gain),
-          weighIns: {today: 85},
-          intake: const {},
-        ),
-      );
-      expect(85 <= 95, isTrue); // the lose-semantics condition, for contrast
-      expect(r.explanation.maintenanceMode, isFalse);
-      expect(r.maintenanceKcal, isNotNull);
-      expect(r.macros.kcal, greaterThan(roundTo(r.maintenanceKcal, 10)));
-      expect(r.explanation.deficitKcal, greaterThan(0));
-    });
+    test(
+      'below goal weight -> real surplus applied, unlike loss semantics',
+      () {
+        // trendKg (85) <= goalWeightKg (95): under the old lose-only rule
+        // (trendKg <= goalWeightKg) this would be maintenance-locked, but for
+        // a gain goal it means "not there yet", so a real surplus applies.
+        final r = recommend(
+          EngineInput(
+            today: today,
+            profile: profile(
+              goalWeightKg: 95,
+              goalDirection: GoalDirection.gain,
+            ),
+            weighIns: {today: 85},
+            intake: const {},
+          ),
+        );
+        expect(85 <= 95, isTrue); // the lose-semantics condition, for contrast
+        expect(r.explanation.maintenanceMode, isFalse);
+        expect(r.maintenanceKcal, isNotNull);
+        expect(r.macros.kcal, greaterThan(roundTo(r.maintenanceKcal, 10)));
+        expect(r.explanation.deficitKcal, greaterThan(0));
+      },
+    );
 
     test('at or above goal weight -> maintenance mode', () {
       final r = recommend(
@@ -647,51 +653,54 @@ void main() {
       expect(maxWeeklyGainRatePct(bodyFatPercent: 30), 0.25);
     });
 
-    test('a higher body-fat profile gets a more conservative gain rate cap', () {
-      // Same height/age, heavier (higher BMI/body-fat estimate) profile vs a
-      // leaner one, both requesting a rate above either cap.
-      final leaner = recommend(
-        EngineInput(
-          today: today,
-          profile: profile(
-            goalWeightKg: 100,
-            goalDirection: GoalDirection.gain,
-            weeklyRatePct: 1.0,
+    test(
+      'a higher body-fat profile gets a more conservative gain rate cap',
+      () {
+        // Same height/age, heavier (higher BMI/body-fat estimate) profile vs a
+        // leaner one, both requesting a rate above either cap.
+        final leaner = recommend(
+          EngineInput(
+            today: today,
+            profile: profile(
+              goalWeightKg: 100,
+              goalDirection: GoalDirection.gain,
+              weeklyRatePct: 1.0,
+            ),
+            weighIns: {today: 65},
+            intake: const {},
           ),
-          weighIns: {today: 65},
-          intake: const {},
-        ),
-      );
-      final higherBodyFat = recommend(
-        EngineInput(
-          today: today,
-          profile: profile(
-            goalWeightKg: 140,
-            goalDirection: GoalDirection.gain,
-            weeklyRatePct: 1.0,
+        );
+        final higherBodyFat = recommend(
+          EngineInput(
+            today: today,
+            profile: profile(
+              goalWeightKg: 140,
+              goalDirection: GoalDirection.gain,
+              weeklyRatePct: 1.0,
+            ),
+            weighIns: {today: 110},
+            intake: const {},
           ),
-          weighIns: {today: 110},
-          intake: const {},
-        ),
-      );
-      expect(
-        higherBodyFat.explanation.bodyFatPercent,
-        greaterThan(leaner.explanation.bodyFatPercent),
-      );
-      expect(leaner.explanation.rateCapped, isTrue);
-      expect(higherBodyFat.explanation.rateCapped, isTrue);
-      final leanerCap = maxWeeklyGainRatePct(
-        bodyFatPercent: leaner.explanation.bodyFatPercent,
-      );
-      final fatterCap = maxWeeklyGainRatePct(
-        bodyFatPercent: higherBodyFat.explanation.bodyFatPercent,
-      );
-      expect(fatterCap, lessThan(leanerCap));
-      expect(
-        higherBodyFat.explanation.deficitKcal / higherBodyFat.maintenanceKcal,
-        lessThan(leaner.explanation.deficitKcal / leaner.maintenanceKcal),
-      );
-    });
+        );
+        expect(
+          higherBodyFat.explanation.bodyFatPercent,
+          greaterThan(leaner.explanation.bodyFatPercent),
+        );
+        expect(leaner.explanation.rateCapped, isTrue);
+        expect(higherBodyFat.explanation.rateCapped, isTrue);
+        final leanerCap = maxWeeklyGainRatePct(
+          bodyFatPercent: leaner.explanation.bodyFatPercent,
+        );
+        final fatterCap = maxWeeklyGainRatePct(
+          bodyFatPercent: higherBodyFat.explanation.bodyFatPercent,
+        );
+        expect(fatterCap, lessThan(leanerCap));
+        expect(
+          higherBodyFat.explanation.deficitKcal / higherBodyFat.maintenanceKcal,
+          lessThan(leaner.explanation.deficitKcal / leaner.maintenanceKcal),
+        );
+      },
+    );
 
     test('surplus capped at 500 kcal', () {
       final r = recommend(
@@ -872,55 +881,52 @@ void main() {
       expect(r.method, TargetMethod.formula); // w = 0, doesn't use the prior
     });
 
-    test(
-      'a long gap since the previous target trusts a fresh measurement '
-      'much more than a one-week-old one would',
-      () {
-        // A confident old estimate (as if several regular weekly check-ins
-        // had settled near 2500 with low variance), then a 60-day history
-        // at a genuinely different true maintenance of 2200 (flat weight,
-        // steady logging) -- a clean, unambiguous raw measurement.
-        final h = history(maintenanceKcal: 2200, intakeKcal: 2200);
+    test('a long gap since the previous target trusts a fresh measurement '
+        'much more than a one-week-old one would', () {
+      // A confident old estimate (as if several regular weekly check-ins
+      // had settled near 2500 with low variance), then a 60-day history
+      // at a genuinely different true maintenance of 2200 (flat weight,
+      // steady logging) -- a clean, unambiguous raw measurement.
+      final h = history(maintenanceKcal: 2200, intakeKcal: 2200);
 
-        final oneWeekAgo = recommend(
-          EngineInput(
-            today: today,
-            profile: profile(),
-            weighIns: h.weighIns,
-            intake: h.intake,
-            previousSmoothedMeasuredKcal: 2500,
-            previousMeasuredVarianceKcal2: 100 * 100,
-            previousEffectiveFromDayKey: addDays(today, -7),
-          ),
-        );
-        final tenWeeksAgo = recommend(
-          EngineInput(
-            today: today,
-            profile: profile(),
-            weighIns: h.weighIns,
-            intake: h.intake,
-            previousSmoothedMeasuredKcal: 2500,
-            previousMeasuredVarianceKcal2: 100 * 100,
-            previousEffectiveFromDayKey: addDays(today, -70),
-          ),
-        );
+      final oneWeekAgo = recommend(
+        EngineInput(
+          today: today,
+          profile: profile(),
+          weighIns: h.weighIns,
+          intake: h.intake,
+          previousSmoothedMeasuredKcal: 2500,
+          previousMeasuredVarianceKcal2: 100 * 100,
+          previousEffectiveFromDayKey: addDays(today, -7),
+        ),
+      );
+      final tenWeeksAgo = recommend(
+        EngineInput(
+          today: today,
+          profile: profile(),
+          weighIns: h.weighIns,
+          intake: h.intake,
+          previousSmoothedMeasuredKcal: 2500,
+          previousMeasuredVarianceKcal2: 100 * 100,
+          previousEffectiveFromDayKey: addDays(today, -70),
+        ),
+      );
 
-        // Same raw measurement, same prior -- but the 10-week-old prior
-        // should carry much less weight than the 1-week-old one, so the
-        // smoothed estimate should land closer to the fresh ~2200 reading.
-        expect(
-          tenWeeksAgo.explanation.smoothedMeasuredKcal!,
-          lessThan(oneWeekAgo.explanation.smoothedMeasuredKcal!),
-        );
-        // Before this fix, both cases added the same fixed process-noise
-        // increment regardless of elapsed time, so a 10-week-stale prior
-        // was trusted almost as much as a 1-week-old one.
-        expect(
-          tenWeeksAgo.explanation.smoothedMeasuredKcal!,
-          lessThan(2350), // much closer to the fresh 2200 reading
-        );
-      },
-    );
+      // Same raw measurement, same prior -- but the 10-week-old prior
+      // should carry much less weight than the 1-week-old one, so the
+      // smoothed estimate should land closer to the fresh ~2200 reading.
+      expect(
+        tenWeeksAgo.explanation.smoothedMeasuredKcal!,
+        lessThan(oneWeekAgo.explanation.smoothedMeasuredKcal!),
+      );
+      // Before this fix, both cases added the same fixed process-noise
+      // increment regardless of elapsed time, so a 10-week-stale prior
+      // was trusted almost as much as a 1-week-old one.
+      expect(
+        tenWeeksAgo.explanation.smoothedMeasuredKcal!,
+        lessThan(2350), // much closer to the fresh 2200 reading
+      );
+    });
 
     test(
       'the elapsed-gap scaling is capped, not unbounded, for a very long gap',

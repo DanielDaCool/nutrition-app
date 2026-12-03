@@ -200,33 +200,30 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets(
-    'today with a profile and weigh-in but no active target shows a '
-    'retryable message instead of spinning forever',
-    (tester) async {
-      await pumpCard(
-        tester,
-        targets: () => Stream.value(null), // resolved, terminally null
-      );
-      await tester.runAsync(() => seedProfile(db));
-      await db
-          .into(db.weighIns)
-          .insert(
-            WeighInsCompanion.insert(
-              dayKey: '2026-09-25',
-              weightKg: 82,
-              createdAt: now,
-            ),
-          );
-      await settle(tester);
-      expect(find.byKey(const Key('noCurrentTargetCard')), findsOneWidget);
-      expect(find.text('No target is active for today'), findsOneWidget);
-      expect(find.text('Try again'), findsOneWidget);
-      // Definitely not stuck loading forever.
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-      await unmount(tester);
-    },
-  );
+  testWidgets('today with a profile and weigh-in but no active target shows a '
+      'retryable message instead of spinning forever', (tester) async {
+    await pumpCard(
+      tester,
+      targets: () => Stream.value(null), // resolved, terminally null
+    );
+    await tester.runAsync(() => seedProfile(db));
+    await db
+        .into(db.weighIns)
+        .insert(
+          WeighInsCompanion.insert(
+            dayKey: '2026-09-25',
+            weightKg: 82,
+            createdAt: now,
+          ),
+        );
+    await settle(tester);
+    expect(find.byKey(const Key('noCurrentTargetCard')), findsOneWidget);
+    expect(find.text('No target is active for today'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    // Definitely not stuck loading forever.
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await unmount(tester);
+  });
 
   testWidgets(
     'switching days shows the loading state, not a flash of "0 eaten"',

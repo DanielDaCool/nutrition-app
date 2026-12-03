@@ -6,7 +6,12 @@ Recipe _recipe({
   required String id,
   required String name,
   List<String> ingredients = const [],
-  Macros perServing = const Macros(kcal: 400, proteinG: 20, fatG: 10, carbsG: 40),
+  Macros perServing = const Macros(
+    kcal: 400,
+    proteinG: 20,
+    fatG: 10,
+    carbsG: 40,
+  ),
   Meal category = Meal.lunch,
 }) {
   return Recipe(

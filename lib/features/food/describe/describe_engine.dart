@@ -9,6 +9,7 @@ import '../nutrition_math.dart';
 import 'describe_memory.dart';
 import 'food_matcher.dart';
 import 'food_text.dart';
+import 'hebrew_text.dart' show hasHebrew;
 import 'meal_text_parser.dart';
 import 'unit_weights.dart';
 
@@ -86,7 +87,10 @@ class DescribeEngine {
       _keepTogether = {
         for (final c in candidates)
           for (final n in [c.name, ...c.aliases])
-            if (n.contains(' with ') || n.contains(' and ')) n.toLowerCase(),
+            if (n.contains(' with ') ||
+                n.contains(' and ') ||
+                n.contains(' עם '))
+              n.toLowerCase(),
       };
 
   final FoodMatcher matcher;
@@ -173,6 +177,10 @@ class DescribeEngine {
 
   static bool _looksPlural(String foodText) {
     final last = foodText.split(' ').last;
+    // Hebrew plurals: ביצים, עגבניות.
+    if (hasHebrew(last)) {
+      return last.length > 3 && (last.endsWith('ים') || last.endsWith('ות'));
+    }
     return last.length > 3 &&
         last.endsWith('s') &&
         !last.endsWith('ss') &&

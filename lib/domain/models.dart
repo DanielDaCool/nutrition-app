@@ -21,6 +21,7 @@ enum ActivityLevel {
   active(1.725);
 
   const ActivityLevel(this.factor);
+
   /// Multiplier applied to BMR to get the formula maintenance (kcal/day).
   final double factor;
 }
@@ -56,11 +57,11 @@ class Macros {
   final double carbsG;
 
   Macros operator +(Macros o) => Macros(
-        kcal: kcal + o.kcal,
-        proteinG: proteinG + o.proteinG,
-        fatG: fatG + o.fatG,
-        carbsG: carbsG + o.carbsG,
-      );
+    kcal: kcal + o.kcal,
+    proteinG: proteinG + o.proteinG,
+    fatG: fatG + o.fatG,
+    carbsG: carbsG + o.carbsG,
+  );
 
   @override
   String toString() =>
@@ -120,13 +121,17 @@ class WorkoutSummary {
   final String title;
   final DateTime start;
   final DateTime end;
+
   /// Package or name of the app that wrote the workout, if known.
   final String? sourceApp;
+
   /// Calories burned, if known (measured, synced, or a MET-based estimate).
   final double? kcal;
+
   /// True when this was typed in by the user rather than synced from Health
   /// Connect.
   final bool isManual;
+
   /// Manually logged walks and runs only.
   final double? distanceKm;
   final double? inclinePct;
@@ -151,11 +156,7 @@ class DayActivity {
 
 /// One point of the smoothed weight trend.
 class TrendPoint {
-  const TrendPoint({
-    required this.dayKey,
-    required this.trendKg,
-    this.scaleKg,
-  });
+  const TrendPoint({required this.dayKey, required this.trendKg, this.scaleKg});
 
   final String dayKey;
   final double trendKg;
@@ -179,7 +180,8 @@ class Recipe {
 
   final String id;
   final String name;
-  final Meal category; // reuse the existing Meal enum (breakfast/lunch/dinner/snack)
+  final Meal
+  category; // reuse the existing Meal enum (breakfast/lunch/dinner/snack)
   final int servings;
   final Macros perServing;
   final List<String> ingredients;

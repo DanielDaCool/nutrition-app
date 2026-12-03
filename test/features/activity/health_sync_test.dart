@@ -262,16 +262,10 @@ void main() {
 
         await syncNow();
 
-        expect(
-          container.read(healthStatusProvider).kind,
-          HealthStatusKind.ok,
-        );
+        expect(container.read(healthStatusProvider).kind, HealthStatusKind.ok);
         expect(source.stepCalls, isNotEmpty);
         expect(source.workoutCalls, isNotEmpty);
-        expect(
-          (await db.select(db.dailySteps).getSingle()).steps,
-          4321,
-        );
+        expect((await db.select(db.dailySteps).getSingle()).steps, 4321);
         expect(await db.select(db.workouts).get(), hasLength(1));
       },
     );
@@ -286,16 +280,10 @@ void main() {
 
         await syncNow();
 
-        expect(
-          container.read(healthStatusProvider).kind,
-          HealthStatusKind.ok,
-        );
+        expect(container.read(healthStatusProvider).kind, HealthStatusKind.ok);
         expect(source.stepCalls, isNotEmpty);
         expect(source.workoutCalls, isEmpty);
-        expect(
-          (await db.select(db.dailySteps).getSingle()).steps,
-          7000,
-        );
+        expect((await db.select(db.dailySteps).getSingle()).steps, 7000);
         expect(await db.select(db.workouts).get(), isEmpty);
       },
     );
@@ -310,10 +298,7 @@ void main() {
 
         await syncNow();
 
-        expect(
-          container.read(healthStatusProvider).kind,
-          HealthStatusKind.ok,
-        );
+        expect(container.read(healthStatusProvider).kind, HealthStatusKind.ok);
         expect(source.stepCalls, isEmpty);
         expect(source.workoutCalls, isNotEmpty);
         expect(await db.select(db.dailySteps).get(), isEmpty);
@@ -509,35 +494,29 @@ void main() {
       expect(day.steps, 8432);
     });
 
-    test(
-      'todayActiveCaloriesProvider re-reads after a sync instead of staying '
-      'stale or stuck on a cached null',
-      () async {
-        // Starts with no permission: the provider caches null.
-        source.permissionsGranted = false;
-        final provider = todayActiveCaloriesProvider('2026-09-25');
-        final seen = <double?>[];
-        final sub = container.listen<AsyncValue<double?>>(provider, (
-          _,
-          next,
-        ) {
-          if (next case AsyncData(:final value)) seen.add(value);
-        }, fireImmediately: true);
-        addTearDown(sub.close);
-        await container.read(provider.future);
-        expect(seen.last, isNull);
+    test('todayActiveCaloriesProvider re-reads after a sync instead of staying '
+        'stale or stuck on a cached null', () async {
+      // Starts with no permission: the provider caches null.
+      source.permissionsGranted = false;
+      final provider = todayActiveCaloriesProvider('2026-09-25');
+      final seen = <double?>[];
+      final sub = container.listen<AsyncValue<double?>>(provider, (_, next) {
+        if (next case AsyncData(:final value)) seen.add(value);
+      }, fireImmediately: true);
+      addTearDown(sub.close);
+      await container.read(provider.future);
+      expect(seen.last, isNull);
 
-        // Permission is granted and a sync runs (as connect() would do);
-        // the still-listened provider must re-read rather than keep
-        // reporting the stale/cached null.
-        source.permissionsGranted = true;
-        source.activeCaloriesByDay['2026-09-25'] = 250;
-        await syncNow();
-        await container.read(provider.future);
+      // Permission is granted and a sync runs (as connect() would do);
+      // the still-listened provider must re-read rather than keep
+      // reporting the stale/cached null.
+      source.permissionsGranted = true;
+      source.activeCaloriesByDay['2026-09-25'] = 250;
+      await syncNow();
+      await container.read(provider.future);
 
-        expect(seen.last, 250);
-      },
-    );
+      expect(seen.last, 250);
+    });
   });
 
   test('checkStatus reports without syncing', () async {
