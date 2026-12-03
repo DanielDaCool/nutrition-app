@@ -99,11 +99,20 @@ class _Row {
   /// Why this row deserves a look, or null when it looks right.
   String? get checkHint {
     if (food == null) return null;
+    if (item.phrase.isAlternative) {
+      return 'You wrote "or". Remove the one you did not eat.';
+    }
     if (!foodPicked && !(item.match?.isConfident ?? false)) {
       return 'Best guess for the food. Tap it to change.';
     }
     if (!gramsTyped && estimate?.confidence == WeightConfidence.guess) {
       return 'The amount is a rough guess. Tap it to adjust.';
+    }
+    // "almonds" with no amount came out as one nut.
+    if (!gramsTyped &&
+        !item.phrase.quantityGiven &&
+        (item.grams ?? double.infinity) < 10) {
+      return 'No amount given, so this is tiny. Tap it to adjust.';
     }
     // "10 bamba" read as ten bags, or a serving misread: a safety net.
     if (!gramsTyped && (macros?.kcal ?? 0) > ParsedItem.suspiciousKcal) {

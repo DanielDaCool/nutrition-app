@@ -64,6 +64,7 @@ const Map<String, String> _units = {
   'גרמים': 'g',
   'גר': 'g',
   'גרמ': 'g',
+  'ג': 'g',
   'יח': 'piece',
   'קג': 'kg',
   'קילו': 'kg',
@@ -200,6 +201,7 @@ final _betweenQuotes = RegExp(
 final _trailingGeresh = RegExp(
   '(?<=[$_letters])[\'\u05F3\u2019](?=\\s|\$|[,.;!?])',
 );
+final _rangeTo = RegExp('(\\d)\\s+עד\\s+(?=\\d)');
 final _percentWord = RegExp('(\\d)\\s*\u05D0\u05D7\u05D5\u05D6');
 final _andBeforeDigit = RegExp('(?<![$_letters])\u05D5-?(?=\\d)');
 final _prefixBeforeDigit = RegExp('(?<![$_letters\\d])[בלמשכה]-?(?=\\d)');
@@ -239,6 +241,7 @@ String _preClean(String text) {
       .replaceAll(_trailingGeresh, '')
       .replaceAll(RegExp(r'[()\[\]{}":]'), ' ')
       .replaceAllMapped(_gluedComma, (m) => ' ${m[0]} ')
+      .replaceAllMapped(_rangeTo, (m) => '${m[1]} to ')
       .replaceAllMapped(_percentWord, (m) => '${m[1]}%')
       .replaceAll(_andBeforeDigit, ' and ')
       .replaceAll(_prefixBeforeDigit, ' ')

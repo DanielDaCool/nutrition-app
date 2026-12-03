@@ -481,7 +481,8 @@ List<String> _splitRuns(String part) {
     if (a != null &&
         a.unit != null &&
         a.end < tokens.length &&
-        tokens.sublist(a.end).every(_foodModifiers.contains)) {
+        (tokens.sublist(a.end).every(_foodModifiers.contains) ||
+            tokens[a.end] == 'in')) {
       return [part];
     }
   }
@@ -526,6 +527,12 @@ List<String> _splitRuns(String part) {
   return [for (final r in runs) r.join(' ')];
 }
 
+// Emoji, dingbats and the ellipsis: noise that would stick to a word.
+final _symbols = RegExp(
+  '[!?"()\\[\\]{}:\u2026\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F]',
+  unicode: true,
+);
+
 /// Lowercases and rewrites the forms the tokenizer doesn't handle: unicode
 /// fractions, "5 %", "and a half", "200g", "x2".
 String _normalize(String text) {
@@ -544,7 +551,30 @@ String _normalize(String text) {
     });
   });
   t = t
-      .replaceAll(RegExp(r'[!?"()\[\]{}:]'), ' ')
+      .replaceAll(_symbols, ' ')
+      .replaceAll(RegExp('[\u2013\u2014\u2212]'), '-')
+      // "w/ milk", "w/o sugar", "chicken/rice": a slash that isn't a fraction
+      .replaceAll(RegExp(r'\bw/o\b'), ' without ')
+      .replaceAll(RegExp(r'\bw/(?=\s|[a-z])'), ' with ')
+      .replaceAll(RegExp(r'(?<!\d)/|/(?!\d)'), ' , ')
+      // "200gchicken": a weight or volume glued to the food
+      .replaceAllMapped(
+        RegExp(r'\b(\d+(?:[.,]\d+)?)(kg|ml|g)([a-z]{3,})\b'),
+        (m) => _unitWords.containsKey('${m[2]}${m[3]}')
+            ? m[0]!
+            : '${m[1]} ${m[2]} ${m[3]}',
+      )
+      // "1-2 eggs", "2 to 3 eggs": the middle
+      .replaceAllMapped(
+        RegExp(
+          r'(?<![\d.,/-])(\d+(?:[.,]\d+)?)\s*(?:-|\bto\b)\s*(\d+(?:[.,]\d+)?)(?![\d/])',
+        ),
+        (m) {
+          final a = double.parse(m[1]!.replaceAll(',', '.'));
+          final b = double.parse(m[2]!.replaceAll(',', '.'));
+          return '${(a + b) / 2}';
+        },
+      )
       // list bullets, and "3 * 100g" as a times sign
       .replaceAllMapped(RegExp(r'(?<=\d)\s*\*\s*(?=\d)'), (_) => ' x ')
       .replaceAll(RegExp('[*\u2022\u00b7\u25cf\u25aa\u25e6\u2023]'), ' ')

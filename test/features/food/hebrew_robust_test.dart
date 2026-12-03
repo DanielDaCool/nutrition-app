@@ -563,4 +563,28 @@ void main() {
       }
     });
   });
+
+  group('meal parsing sweep 2 (Hebrew)', () {
+    test('"ג" is grams, with or without a geresh', () {
+      for (final t in ['200 ג חזה עוף', "200 ג' חזה עוף", 'חזה עוף 200 ג']) {
+        final r = _items(t).single;
+        expect((r.quantity, r.unit), (200.0, MeasureUnit.gram), reason: t);
+      }
+    });
+
+    test('ranges', () {
+      expect(_items('2 עד 3 ביצים').single.quantity, 2.5);
+      expect(_items('100-150 גרם אורז').single.grams, 125);
+    });
+
+    test('tea', () {
+      expect(_key(_items('תה').single), 'tea');
+      expect(_items('תה עם סוכר'), hasLength(2));
+      expect(_items('תה בלי סוכר'), hasLength(1));
+    });
+
+    test('a slash between foods', () {
+      expect(_items('אורז/עוף'), hasLength(2));
+    });
+  });
 }

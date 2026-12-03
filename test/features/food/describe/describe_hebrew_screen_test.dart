@@ -139,6 +139,16 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('"או" lists both foods and asks which to remove', (tester) async {
+    await pumpApp(tester);
+    await type(tester, 'אורז או עוף');
+    expect(
+      find.text('You wrote "or". Remove the one you did not eat.'),
+      findsNWidgets(2),
+    );
+    await finish(tester);
+  });
+
   testWidgets('a stray ו does not add a phantom row', (tester) async {
     await pumpApp(tester);
     await type(tester, 'גבינה ורודה');

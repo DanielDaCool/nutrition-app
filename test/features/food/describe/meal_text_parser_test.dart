@@ -334,4 +334,44 @@ void main() {
       );
     });
   });
+
+  group('meal parsing sweep 2 (English)', () {
+    test('ranges take the middle', () {
+      expect(parsePhrase('1-2 eggs')!.quantity, 1.5);
+      expect(parsePhrase('2 to 3 eggs')!.quantity, 2.5);
+      expect(parsePhrase('100-200 g rice')!.quantity, 150);
+      expect(parsePhrase('1/2 cup rice')!.quantity, 0.5);
+    });
+
+    test('slashes between foods separate them', () {
+      expect(parseMealText('chicken 100g/rice 150g').phrases, hasLength(2));
+      expect(parseMealText('coffee w/o sugar').phrases, hasLength(1));
+      expect(parseMealText('toast w/ butter').phrases, hasLength(2));
+    });
+
+    test('a weight glued to the food, symbols, "in oil"', () {
+      final p = parsePhrase('200gchicken')!;
+      expect(
+        (p.quantity, p.unit, p.foodText),
+        (200.0, MeasureUnit.gram, 'chicken'),
+      );
+      expect(parsePhrase('100grams chicken')!.quantity, 100);
+      expect(parseMealText('\u{1F600}').phrases, isEmpty);
+      expect(parsePhrase('2 eggs\u2026')!.foodText, 'eggs');
+      final tuna = parseMealText('tuna 1 can in oil').phrases;
+      expect(tuna, hasLength(1));
+      expect(tuna.single.foodText, 'tuna in oil');
+    });
+
+    test('tea is a food', () {
+      final engine = DescribeEngine([
+        for (final b in builtinFoods) FoodCandidate.builtin(b),
+      ], DescribeMemory.empty);
+      expect(
+        engine.parse('green tea').items.single.match!.candidate.builtinKey,
+        'tea',
+      );
+      expect(engine.parse('2 cups tea').items.single.grams, 480);
+    });
+  });
 }
