@@ -1,0 +1,394 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nutrition_app/features/food/describe/builtin_foods.dart';
+import 'package:nutrition_app/features/food/describe/describe_engine.dart';
+import 'package:nutrition_app/features/food/describe/describe_memory.dart';
+import 'package:nutrition_app/features/food/describe/food_matcher.dart';
+import 'package:nutrition_app/features/food/describe/hebrew_text.dart';
+import 'package:nutrition_app/features/food/describe/meal_text_parser.dart';
+import 'package:nutrition_app/features/food/describe/unit_weights.dart';
+
+// More built-in foods, amounts in calories, list numbering, a minus sign and
+// unseparated food lists.
+
+final _engine = DescribeEngine([
+  for (final b in builtinFoods) FoodCandidate.builtin(b),
+], DescribeMemory.empty);
+
+ParseResult _parse(String t) => _engine.parse(t);
+List<ParsedItem> _items(String t) => _parse(t).items;
+String? _key(ParsedItem i) => i.match?.candidate.builtinKey;
+List<String?> _keys(String t) => _items(t).map(_key).toList();
+
+void main() {
+  group('more built-in foods', () {
+    const foods = {
+      'beer': 'beer',
+      'red wine': 'red_wine',
+      'wine': 'red_wine',
+      'white wine': 'white_wine',
+      'sushi': 'sushi',
+      'sushi roll': 'sushi',
+      'cake': 'cake',
+      'chocolate cake': 'cake',
+      'burger': 'burger',
+      'hamburger': 'burger',
+      'sandwich': 'sandwich',
+      'vegetable soup': 'vegetable_soup',
+      'soup': 'vegetable_soup',
+      'chicken soup': 'chicken_soup',
+      'bissli': 'bissli',
+      'burekas': 'burekas',
+      'ketchup': 'ketchup',
+      'corn': 'corn',
+      'peas': 'peas',
+      'cabbage': 'cabbage',
+      'eggplant': 'eggplant',
+      'garlic': 'garlic',
+      'lemon': 'lemon',
+      'sunflower seeds': 'sunflower_seeds',
+      'protein shake': 'protein_shake',
+      'בירה': 'beer',
+      'יין': 'red_wine',
+      'יין אדום': 'red_wine',
+      'יין לבן': 'white_wine',
+      'סושי': 'sushi',
+      'עוגה': 'cake',
+      'עוגת שוקולד': 'cake',
+      'המבורגר': 'burger',
+      'כריך': 'sandwich',
+      "סנדוויץ'": 'sandwich',
+      'מרק ירקות': 'vegetable_soup',
+      'מרק': 'vegetable_soup',
+      'מרק עוף': 'chicken_soup',
+      'ביסלי': 'bissli',
+      'בורקס': 'burekas',
+      'בורקס גבינה': 'burekas',
+      'קטשופ': 'ketchup',
+      'תירס': 'corn',
+      'אפונה': 'peas',
+      'כרוב': 'cabbage',
+      'חציל': 'eggplant',
+      'שום': 'garlic',
+      'לימון': 'lemon',
+      'גרעיני חמניה': 'sunflower_seeds',
+      'שייק חלבון': 'protein_shake',
+      'טופו': 'tofu',
+      'סוכר': 'sugar',
+      'חמאה': 'butter',
+    };
+    foods.forEach((said, key) {
+      test('"$said" is $key', () {
+        final items = _items(said);
+        expect(items, hasLength(1));
+        expect(_key(items.single), key);
+      });
+    });
+
+    test('typical servings and a beer by the can', () {
+      expect(_items('2 beers').single.grams, 660);
+      expect(_items('glass of wine').single.grams, 150);
+      expect(_items('2 cloves garlic').single.grams, 6);
+      expect(_items('2 לימונים').single.match, isNotNull);
+    });
+
+    test('wine, beer and soup do not take their neighbours', () {
+      expect(_key(_items('red wine').single), isNot('bell_pepper'));
+      expect(_key(_items('vegetable soup').single), isNot('canola_oil'));
+      expect(_key(_items('sushi roll').single), isNot('bread_roll'));
+    });
+
+    test('whey powder is not a ready protein shake', () {
+      expect(_keys('whey'), ['whey']);
+      expect(_keys('אבקת חלבון'), ['whey']);
+      expect(_keys('protein shake'), ['protein_shake']);
+    });
+  });
+
+  group('wrong matches', () {
+    test('cake is cake, not a rice cake', () {
+      expect(_keys('cake'), ['cake']);
+      expect(_items('cake').single.match!.isConfident, isTrue);
+      expect(_keys('rice cake'), ['rice_cake']);
+      expect(_keys('2 rice cakes'), ['rice_cake']);
+      expect(_keys('lemon cake'), isNot(['rice_cake']));
+    });
+
+    test('milk 5% is not milk chocolate', () {
+      for (final t in ['milk 5%', 'milk 2%', 'milk 5 %']) {
+        final item = _items(t).single;
+        expect(_key(item), 'milk_3', reason: t);
+        // No 5% milk exists: a guess to look at.
+        expect(item.match!.isConfident, isFalse, reason: t);
+        expect(item.needsLook, isTrue, reason: t);
+      }
+      expect(_keys('milk 3%'), ['milk_3']);
+      expect(_keys('milk 1%'), ['milk_1']);
+      expect(_keys('milk chocolate'), ['milk_chocolate']);
+      expect(_keys('dark chocolate 70%'), ['dark_chocolate']);
+      expect(_keys('yogurt 3%'), ['yogurt']);
+    });
+
+    test('big mac is not a confident match', () {
+      final item = _items('big mac').single;
+      expect(item.match?.isConfident ?? false, isFalse);
+      expect(item.needsLook, isTrue);
+      expect(_key(item), isNot('burger'));
+    });
+
+    test('lemon and pomegranate stay apart', () {
+      expect(_keys('לימון'), ['lemon']);
+      expect(_keys('רימון'), ['pomegranate']);
+      expect(_keys('2 לימונים'), ['lemon']);
+      expect(_keys('לימונים'), ['lemon']);
+    });
+
+    test('a food with the word in its name still prefixes in Hebrew', () {
+      expect(_keys('בכרוב'), ['cabbage']);
+      expect(_keys('ולימון'), ['lemon']);
+      expect(_keys('ביצים ובירה'), ['egg', 'beer']);
+    });
+  });
+
+  group('amounts in calories', () {
+    void expectKcal(String text, String key, double kcal) {
+      final item = _items(text).single;
+      expect(_key(item), key, reason: text);
+      final per100 = builtinByKey(key)!.kcal;
+      expect(item.grams, closeTo(kcal / per100 * 100, 0.001), reason: text);
+      expect(item.macros!.kcal, closeTo(kcal, 0.001), reason: text);
+      expect(item.estimate!.confidence, WeightConfidence.guess);
+      expect(item.gramsExplanation, contains('kcal'));
+      expect(item.gramsExplanation, contains('rough guess'));
+      // Flagged as an estimate.
+      expect(item.needsLook, isTrue, reason: text);
+      expect(item.unit, MeasureUnit.gram, reason: text);
+    }
+
+    test('English, before and after the food', () {
+      expectKcal('200 kcal chocolate', 'milk_chocolate', 200);
+      expectKcal('chocolate 200 kcal', 'milk_chocolate', 200);
+      expectKcal('200 calories chocolate', 'milk_chocolate', 200);
+      expectKcal('200cal chocolate', 'milk_chocolate', 200);
+      expectKcal('chocolate 200 calories', 'milk_chocolate', 200);
+      expectKcal('300 calories rice', 'white_rice', 300);
+      expectKcal('200 kcal of rice', 'white_rice', 200);
+      expectKcal('200 KCAL bread', 'white_bread', 200);
+      expectKcal('2 x 100 kcal bread', 'white_bread', 200);
+    });
+
+    test('Hebrew', () {
+      expectKcal('300 קלוריות שוקולד', 'milk_chocolate', 300);
+      expectKcal('שוקולד 200 קלוריות', 'milk_chocolate', 200);
+      expectKcal("150 קל' לחם", 'white_bread', 150);
+      expectKcal('150 קל לחם', 'white_bread', 150);
+      expectKcal("שוקולד 150 קל'", 'milk_chocolate', 150);
+    });
+
+    test('the explanation is shown in Hebrew too', () {
+      final e = _items('200 קלוריות שוקולד').single.gramsExplanation!;
+      final he = hebrewExplanation(e);
+      expect(he, contains('קלוריות'));
+      expect(he, contains('הערכה גסה'));
+      expect(he, isNot(contains('kcal')));
+    });
+
+    test('a calorie amount is not a unit', () {
+      expect(unitFromWord('kcal'), isNull);
+      expect(unitFromWord('cal'), isNull);
+      for (final u in MeasureUnit.values) {
+        expect(u.name, isNot(contains('cal')));
+      }
+    });
+
+    test('no food or a food with no calories stays not understood', () {
+      for (final t in ['200 kcal', '100 cal', '100 קלוריות']) {
+        final r = _parse(t);
+        expect(r.items, isEmpty, reason: t);
+        expect(r.unrecognized, hasLength(1), reason: t);
+      }
+      final water = _items('100 kcal water').single;
+      expect(water.match, isNull);
+      expect(water.needsLook, isTrue);
+      expect(_items('100 kcal unknownfood').single.match, isNull);
+      expect(_items('100 קלוריות מים').single.match, isNull);
+    });
+
+    test('another food converts again', () {
+      final item = _items('200 kcal chocolate').single;
+      final rice = FoodCandidate.builtin(builtinByKey('white_rice')!);
+      final r = _engine.estimatePhrase(rice, item.phrase);
+      expect(r.unit, MeasureUnit.gram);
+      expect(r.estimate.grams, closeTo(200 / 130 * 100, 0.5));
+    });
+
+    test('grams, cups and a bare "קל" keep their meaning', () {
+      expect(_items('200 g rice').single.grams, 200);
+      expect(_items('1 cup rice').single.grams, 160);
+      expect(_items('rice 200').single.grams, 200);
+      expect(_parse('2 קל').items, isEmpty);
+      expect(_items('קולה קל').single.phrase.kcalAmount, isNull);
+    });
+  });
+
+  group('a minus sign', () {
+    test('glued to the first number the amount is not read as positive', () {
+      for (final t in [
+        '-2 eggs',
+        '-3 apples',
+        '-200g rice',
+        '-2.5 cups rice',
+      ]) {
+        final r = _parse(t);
+        expect(r.items, isEmpty, reason: t);
+        expect(r.unrecognized, [isNotEmpty], reason: t);
+      }
+    });
+
+    test('a separator or bullet stays one', () {
+      expect(_items('rice - 200g').single.grams, 200);
+      expect(_items('rice -200g').single.grams, 200);
+      expect(_items('- 2 eggs').single.quantity, 2);
+      expect(_items('1-2 eggs').single.quantity, 1.5);
+      expect(_items('rice - 200 g, chicken - 100 g').map((i) => i.grams), [
+        200,
+        100,
+      ]);
+    });
+
+    test('a negative item among others does not hide them', () {
+      final r = _parse('2 eggs, -3 toast');
+      expect(r.items, hasLength(1));
+      expect(r.items.single.quantity, 2);
+      expect(r.unrecognized, ['-3 toast']);
+    });
+  });
+
+  group('list numbering', () {
+    test('a marker is dropped, not read as an item or an amount', () {
+      for (final t in ['1. egg', '1) egg', '1)egg']) {
+        final r = _parse(t);
+        expect(r.unrecognized, isEmpty, reason: t);
+        final i = r.items.single;
+        expect(_key(i), 'egg', reason: t);
+        expect(i.phrase.quantityGiven, isFalse, reason: t);
+        expect(i.grams, 50, reason: t);
+      }
+      final h = _parse('2. לחם');
+      expect(h.unrecognized, isEmpty);
+      expect(_key(h.items.single), 'white_bread');
+      expect(h.items.single.phrase.quantityGiven, isFalse);
+      expect(_parse('2) chicken').items.single.quantity, 1);
+    });
+
+    test('numbered lines and one-line lists', () {
+      for (final t in [
+        '1. rice\n2. chicken\n3. salad',
+        '1. rice 2. chicken 3. salad',
+        '1) rice; 2) chicken; 3) salad',
+      ]) {
+        final r = _parse(t);
+        expect(r.unrecognized, isEmpty, reason: t);
+        expect(_keys(t), ['white_rice', 'chicken_breast', 'israeli_salad']);
+        expect(r.items.every((i) => !i.phrase.quantityGiven), isTrue);
+      }
+      expect(_items('1. 2 eggs').single.quantity, 2);
+      expect(_items('10. banana').single.quantity, 1);
+    });
+
+    test('amounts are unchanged', () {
+      expect(_items('1 egg').single.quantity, 1);
+      expect(_items('1.5 cups rice').single.grams, 240);
+      expect(_items('1,5 cups rice').single.grams, 240);
+      expect(_items('2 eggs. 3 toast').map((i) => i.quantity), [2, 3]);
+      expect(_items('rice 200. chicken 100').map((i) => i.grams), [200, 100]);
+    });
+  });
+
+  group('unseparated food lists', () {
+    test('every word a different food: separate items', () {
+      expect(_keys('banana apple orange'), ['banana', 'apple', 'orange']);
+      expect(_keys('apple banana'), ['apple', 'banana']);
+      expect(_keys('אורז עוף סלט'), [
+        'white_rice',
+        'chicken_breast',
+        'israeli_salad',
+      ]);
+      expect(_keys('אורז עוף'), ['white_rice', 'chicken_breast']);
+      expect(_keys('תפוח בננה תפוז'), ['apple', 'banana', 'orange']);
+      expect(_keys('rice chicken salad'), [
+        'white_rice',
+        'chicken_breast',
+        'israeli_salad',
+      ]);
+      expect(_keys('banana, apple orange'), ['banana', 'apple', 'orange']);
+      expect(_keys('לחם גבינה'), ['white_bread', 'yellow_cheese']);
+    });
+
+    test('the split items have default amounts and own keys', () {
+      final items = _items('banana apple orange');
+      expect(items.map((i) => i.phrase.quantityGiven), everyElement(isFalse));
+      expect(items.map((i) => i.key).toSet(), hasLength(3));
+      expect(items.map((i) => i.foodPhrase), ['banana', 'apple', 'orange']);
+    });
+
+    test('multi-word foods are never split', () {
+      const names = {
+        'cottage cheese': 'cottage_5',
+        'olive oil': 'olive_oil',
+        'peanut butter': 'peanut_butter',
+        'sweet potato': 'sweet_potato',
+        'ice cream': 'ice_cream',
+        'egg white': 'egg_white',
+        'hot dog': 'hot_dog',
+        'cream cheese': 'cream_cheese',
+        'almond milk': 'almond_milk',
+        'milk chocolate': 'milk_chocolate',
+        'brown rice': 'brown_rice',
+        'חזה עוף': 'chicken_breast',
+        'אורז מלא': 'brown_rice',
+        'שמן זית': 'olive_oil',
+        'חמאת בוטנים': 'peanut_butter',
+        'גבינה לבנה': 'white_cheese_5',
+        'גבינת שמנת': 'cream_cheese',
+        'שוקולד חלב': 'milk_chocolate',
+        'תפוח אדמה': 'potato',
+        'מרק עוף': 'chicken_soup',
+        'מרק ירקות': 'vegetable_soup',
+        'ביצה קשה': 'egg',
+        'קפה הפוך': 'coffee_milk',
+      };
+      names.forEach((said, key) {
+        final items = _items(said);
+        expect(items, hasLength(1), reason: said);
+        expect(_key(items.single), key, reason: said);
+      });
+    });
+
+    test('names that hold two of the words, and dishes, stay whole', () {
+      expect(_items('peanut butter jam'), hasLength(1));
+      expect(_items('chocolate milk'), hasLength(1));
+      expect(_items('tuna salad'), hasLength(1));
+      expect(_items('סלט טונה'), hasLength(1));
+      expect(_items('chicken sandwich'), hasLength(1));
+      expect(_items('cheese pizza'), hasLength(1));
+      expect(_items('tomato soup'), hasLength(1));
+      expect(_items('lemon juice'), hasLength(1));
+      expect(_items('עוף ברוטב'), hasLength(1));
+      expect(_items('ביצה בעין'), hasLength(1));
+      expect(_items('garlic bread'), hasLength(1));
+      expect(_items('עוגיות שוקולד'), hasLength(1));
+      expect(_items('banana cake'), hasLength(1));
+      expect(_items('sweet potato fries'), hasLength(1));
+    });
+
+    test('an amount, an or, or an unknown word keeps one phrase', () {
+      expect(_items('2 banana apple'), hasLength(1));
+      expect(_items('banana apple 2'), hasLength(1));
+      expect(_items('banana or apple'), hasLength(2));
+      expect(_items('apple xyzfood'), hasLength(1));
+      expect(_items('white rice chicken'), hasLength(1));
+      expect(_items('אורז לבן עוף'), hasLength(1));
+      expect(_items('eggs eggs'), hasLength(1));
+    });
+  });
+}

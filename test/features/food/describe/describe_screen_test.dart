@@ -297,6 +297,20 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('an amount in calories shows grams and a rough-guess hint', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await type(tester, '200 kcal chocolate');
+    // Milk chocolate is 535 kcal per 100 g: 200 kcal is about 37 g.
+    expect(find.text('37.4 g'), findsOneWidget);
+    expect(
+      find.text('The amount is a rough guess. Tap it to adjust.'),
+      findsOneWidget,
+    );
+    await finish(tester);
+  });
+
   testWidgets('describe provider loads foods for the screen', (tester) async {
     // Also opens straight from a meal without AddFoodScreen.
     await tester.pumpWidget(

@@ -108,19 +108,127 @@ class DescribeEngine {
     final items = <ParsedItem>[];
     final unrecognized = <String>[];
     final seen = <String, int>{};
-    for (final p in parsed.phrases) {
-      if (p.foodText.isEmpty) {
-        unrecognized.add(p.original);
-        continue;
+    for (final phrase in parsed.phrases) {
+      for (final p in _splitFoodList(phrase)) {
+        if (p.foodText.isEmpty) {
+          unrecognized.add(p.original);
+          continue;
+        }
+        final base = normalizePhrase(p.original);
+        final n = seen[base] = (seen[base] ?? 0) + 1;
+        items.add(_item('$base#$n', p));
       }
-      final base = normalizePhrase(p.original);
-      final n = seen[base] = (seen[base] ?? 0) + 1;
-      items.add(_item('$base#$n', p));
     }
     return ParseResult(items: items, unrecognized: unrecognized);
   }
 
+  /// "banana apple orange" with no amount and no separator: when every word
+  /// alone is a different food, and no food's name holds two of them (that
+  /// would be "olive oil", "cottage cheese", "peanut butter jam"), these are
+  /// separate items. Anything less sure is left as one phrase: an invented
+  /// split is worse than a flagged guess.
+  List<ParsedPhrase> _splitFoodList(ParsedPhrase p) {
+    if (p.quantityGiven || p.isAlternative || p.kcalAmount != null) return [p];
+    final words = p.foodText.split(' ');
+    if (words.length < 2 || words.length > 6) return [p];
+    if (words.length == 2 && words.any(_saladWords.contains)) return [p];
+    final letters = RegExp(r'^[a-z\u0590-\u05ff]{3,}$');
+    if (words.any((w) => !letters.hasMatch(w) || _dishWords.contains(w))) {
+      return [p];
+    }
+    final tokens = foodTokens(p.foodText);
+    if (tokens.length != words.length || matcher.hasNameWith(tokens)) {
+      return [p];
+    }
+    final whole = matcher.rank(p.foodText, limit: 1);
+    if (whole.isNotEmpty && whole.first.isConfident) return [p];
+    final foods = <String>{};
+    for (final w in words) {
+      final top = matcher.rank(w, limit: 1);
+      if (top.isEmpty || !top.first.isConfident) return [p];
+      // Two words that are the same food ("egg eggs") are one item.
+      if (!foods.add(top.first.candidate.key)) return [p];
+    }
+    return [
+      for (final w in words)
+        ParsedPhrase(
+          original: w,
+          quantity: 1,
+          unit: null,
+          foodText: w,
+          quantityGiven: false,
+        ),
+    ];
+  }
+
+  /// Words that name a dish built from other foods ("tuna sandwich",
+  /// "cheese pizza"): next to another food word they are one item.
+  static const _dishWords = {
+    'sandwich',
+    'burger',
+    'hamburger',
+    'cheeseburger',
+    'pizza',
+    'soup',
+    'cake',
+    'toast',
+    'wrap',
+    'shake',
+    'sushi',
+    'pie',
+    'burekas',
+    'cookie',
+    'cookies',
+    'bar',
+    'noodles',
+    'עוגיות',
+    'עוגיה',
+    'עוגייה',
+    'עוגיית',
+    'כריך',
+    'סנדוויץ',
+    'המבורגר',
+    'בורגר',
+    'פיצה',
+    'מרק',
+    'עוגה',
+    'עוגת',
+    'טוסט',
+    'שייק',
+    'סושי',
+    'פשטידה',
+    'בורקס',
+    'לאפה',
+    'טורטיה',
+    // How a food is served or made, not a second food: "lemon juice",
+    // "עוף ברוטב", "ביצה בעין".
+    'juice',
+    'sauce',
+    'oil',
+    'cream',
+    'powder',
+    'drink',
+    'מיץ',
+    'רוטב',
+    'שמן',
+    'שמנת',
+    'עין',
+    'מים',
+    'תבלינים',
+    'ציפוי',
+    'גריל',
+    'תנור',
+    'סיר',
+    'צלי',
+    'אפייה',
+  };
+
+  /// "tuna salad" is a dish; in a longer list ("אורז עוף סלט") a salad is
+  /// one more item.
+  static const _saladWords = {'salad', 'סלט'};
+
   ParsedItem _item(String key, ParsedPhrase p) {
+    if (p.kcalAmount != null) return _kcalItem(key, p);
     final percent = _asPercent(p);
     if (percent != null) return _item(key, percent);
 
@@ -145,6 +253,7 @@ class DescribeEngine {
             numberAfterFood: p.numberAfterFood,
             gramsAssumed: p.gramsAssumed,
             isAlternative: true,
+            kcalAmount: p.kcalAmount,
           ),
         );
       }
@@ -161,6 +270,64 @@ class DescribeEngine {
       match: match,
       estimate: est?.estimate,
       countedAsPieces: est != null && est.unit != p.unit,
+    );
+  }
+
+  /// "200 kcal chocolate": grams from the food's calories. A guess (the
+  /// calories of "typical" foods vary), so it is flagged and explained. With
+  /// no food, or a food with no calories to divide by, nothing is converted
+  /// and the item stays not understood.
+  ParsedItem _kcalItem(String key, ParsedPhrase p) {
+    final matches = matcher.rank(
+      p.foodText,
+      learnedKey: memory.foodFor(p.foodText),
+    );
+    final top = matches.isEmpty ? null : matches.first;
+    final usable =
+        top != null &&
+        top.score >= FoodMatcher.acceptScore &&
+        top.candidate.per100g.kcal > 0;
+    if (!usable) {
+      return ParsedItem(key: key, phrase: p, matches: matches);
+    }
+    final est = _kcalEstimate(top.candidate, p.kcalAmount!);
+    return ParsedItem(
+      key: key,
+      phrase: ParsedPhrase(
+        original: p.original,
+        quantity: est.grams,
+        unit: MeasureUnit.gram,
+        foodText: p.foodText,
+        quantityGiven: true,
+        isAlternative: p.isAlternative,
+        kcalAmount: p.kcalAmount,
+      ),
+      matches: matches,
+      match: top,
+      estimate: est,
+    );
+  }
+
+  /// [kcal] of [food] as grams.
+  static GramsEstimate _kcalEstimate(FoodCandidate food, double kcal) {
+    final per100 = food.per100g.kcal;
+    if (per100 <= 0) {
+      return const GramsEstimate(
+        grams: 0,
+        confidence: WeightConfidence.guess,
+        explanation: 'No calories in this food, so no amount from calories',
+      );
+    }
+    final grams = kcal / per100 * 100;
+    String n(double v) => v >= 10
+        ? v.round().toString()
+        : v.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+    return GramsEstimate(
+      grams: grams,
+      confidence: WeightConfidence.guess,
+      explanation:
+          '${n(kcal)} kcal ÷ ${n(per100)} kcal per 100 g ≈ ${n(grams)} g '
+          '(rough guess)',
     );
   }
 
@@ -197,6 +364,13 @@ class DescribeEngine {
     FoodCandidate food,
     ParsedPhrase p,
   ) {
+    // Picking another food for "200 kcal chocolate" converts again.
+    if (p.kcalAmount != null) {
+      return (
+        estimate: _kcalEstimate(food, p.kcalAmount!),
+        unit: MeasureUnit.gram,
+      );
+    }
     if (p.gramsAssumed && !p.numberAfterFood && _looksPlural(p.foodText)) {
       final pieces = gramsFor(food, p.quantity, MeasureUnit.piece);
       if (pieces.confidence != WeightConfidence.guess) {

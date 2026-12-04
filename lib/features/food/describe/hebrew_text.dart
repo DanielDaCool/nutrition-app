@@ -263,6 +263,9 @@ final _abbreviations = <(RegExp, String)>[
   (RegExp('(?<=\\d)\\s*כ[\'׳’](?=\\s|\$|[,.;!?])'), ' כף'),
   (RegExp('(?<![$_letters])כפ[\'׳’]'), 'כף'),
   (RegExp('(?<![$_letters])פרוס[\'׳’]'), 'פרוסה'),
+  // Calories: "קל" alone is "light", so the short form needs a number.
+  (RegExp('(?<=\\d)\\s*קל[\'׳’]?(?![$_letters])'), ' kcal '),
+  (RegExp('(?<![$_letters])קלורי(?:ות|ה|ים)(?![$_letters])'), 'kcal'),
 ];
 final _approx = RegExp('[~≈]');
 final _slashBetween = RegExp('(?<=[$_letters])/(?=[$_letters])');
@@ -901,6 +904,7 @@ const Map<String, String> _back = {
   'quarter': 'רבע',
   'dozen': 'תריסר',
   'few': 'כמה',
+  'kcal': 'קלוריות',
   'with': 'עם',
   'plus': 'פלוס',
   'or': 'או',
@@ -964,6 +968,8 @@ const List<(String, String)> _explainPhrases = [
   ('serving on the label', 'מנה לפי התווית'),
   ('your usual', 'הרגיל שלך'),
   ('(rough guess)', '(הערכה גסה)'),
+  ('kcal per 100 g', 'קלוריות ל-100 גרם'),
+  ('kcal', 'קלוריות'),
   ('typical values', 'ערכים טיפוסיים'),
   ('You set', 'הגדרת'),
   ('label:', 'תווית:'),
