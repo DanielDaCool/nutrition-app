@@ -135,6 +135,20 @@ void main() {
       expect(_key(item), isNot('burger'));
     });
 
+    test(
+      'a word that is only the start of an alias never matches confidently',
+      () {
+        expect(_keys('ham'), ['ham']);
+        expect(_keys('turkey ham'), ['ham']);
+        expect(_keys('hamburger'), ['burger']);
+        for (final t in ['mac', 'hamb']) {
+          for (final item in _items(t)) {
+            expect(item.match?.isConfident ?? false, isFalse, reason: t);
+          }
+        }
+      },
+    );
+
     test('lemon and pomegranate stay apart', () {
       expect(_keys('לימון'), ['lemon']);
       expect(_keys('רימון'), ['pomegranate']);

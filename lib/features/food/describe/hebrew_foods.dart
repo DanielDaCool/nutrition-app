@@ -135,6 +135,7 @@ const Map<String, List<String>> hebrewAliases = {
     'פרגיות',
   ],
   'turkey_breast': ['חזה הודו', 'הודו', 'פרוסות הודו'],
+  'ham': ['חזיר פרוס', 'נקניק חזיר', 'חזיר'],
   'ground_beef': [
     'בשר טחון',
     'בשר בקר',
@@ -329,6 +330,7 @@ const Map<String, String> hebrewNames = {
   'chicken_breast': 'חזה עוף',
   'chicken_thigh': 'שוק עוף',
   'turkey_breast': 'חזה הודו',
+  'ham': 'חזיר פרוס',
   'ground_beef': 'בשר טחון',
   'steak': 'סטייק',
   'hot_dog': 'נקניקיה',

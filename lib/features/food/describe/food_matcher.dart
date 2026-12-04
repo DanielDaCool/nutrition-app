@@ -281,11 +281,13 @@ class FoodMatcher {
     for (final w in said) {
       var m = 0.0;
       var inTarget = false;
+      var prefix = false;
       for (final t in target) {
         final v = _wordMatch(w, t);
         if (v > m) {
           m = v;
           inTarget = true;
+          prefix = _isPrefixOnly(w, t);
         }
       }
       for (final b in brand) {
@@ -293,7 +295,14 @@ class FoodMatcher {
         if (v > m) {
           m = v;
           inTarget = false;
+          prefix = _isPrefixOnly(w, b);
         }
+      }
+      // A word that is only the start of another ("ham" of "hamburger") is a
+      // guess, not a match: never confident.
+      if (prefix) {
+        fuzzy = true;
+        swap = true;
       }
       matched += m;
       if (m >= hebrewTypoScore && m < 0.8) {
@@ -331,6 +340,12 @@ class FoodMatcher {
     }
     return 0;
   }
+
+  static bool _isPrefixOnly(String said, String word) =>
+      said != word &&
+      !hasHebrew(said) &&
+      said.length >= 3 &&
+      word.startsWith(said);
 
   static const _homophones = {'טת', 'תט', 'כק', 'קכ', 'אע', 'עא'};
 

@@ -692,6 +692,15 @@ const List<BuiltinFood> builtinFoods = [
     aliases: ['turkey', 'turkey breast'],
   ),
   BuiltinFood(
+    'ham',
+    'Ham, sliced deli',
+    145,
+    21,
+    5.5,
+    1.5,
+    aliases: ['ham', 'sliced ham', 'deli ham', 'turkey ham'],
+  ),
+  BuiltinFood(
     'ground_beef',
     'Ground beef, cooked (85% lean)',
     250,
