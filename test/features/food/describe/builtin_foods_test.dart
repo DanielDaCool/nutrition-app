@@ -14,7 +14,9 @@ void main() {
   for (final f in builtinFoods) {
     test('${f.key}: kcal agree with 4P + 4C + 9F', () {
       final implied = kcalFromMacros(f.proteinG, f.fatG, f.carbsG);
-      final diff = (f.kcal - implied).abs();
+      // Alcohol (7 kcal/g) is not one of the three macros.
+      final alcohol = const {'beer', 'red_wine', 'white_wine'}.contains(f.key);
+      final diff = alcohol ? 0 : (f.kcal - implied).abs();
       // ~10 %: fibre and rounding explain the rest; tiny foods get 10 kcal.
       expect(
         diff <= 0.10 * f.kcal || diff <= 10,

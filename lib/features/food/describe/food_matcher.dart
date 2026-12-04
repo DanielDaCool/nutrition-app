@@ -172,6 +172,21 @@ class FoodMatcher {
 
   final List<_Indexed> _index;
 
+  /// True when one name or alias of some food holds at least [atLeast] of
+  /// the distinct [tokens] (in any order): "peanut butter" for the words
+  /// "peanut butter jam", "milk chocolate" for "chocolate milk".
+  bool hasNameWith(List<String> tokens, {int atLeast = 2}) {
+    final wanted = tokens.toSet();
+    for (final c in _index) {
+      for (final t in c.targets) {
+        if (t.words.toSet().where(wanted.contains).length >= atLeast) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /// All candidates, in the order given.
   Iterable<FoodCandidate> get candidates => _index.map((i) => i.candidate);
 
@@ -230,7 +245,10 @@ class FoodMatcher {
       } else if (c.percents.isNotEmpty) {
         best -= 0.3;
       } else {
-        best -= 0.05;
+        // A food with no % in its name still fits when the name was said in
+        // full ("yogurt 3%"); one matched only in part ("milk 5%" against
+        // "Milk chocolate") is a different food.
+        best -= best >= 0.95 ? 0.05 : 0.3;
       }
     } else if (c.percents.isNotEmpty) {
       best -= 0.01;

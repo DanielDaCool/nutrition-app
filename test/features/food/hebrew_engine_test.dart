@@ -238,10 +238,16 @@ void _reviewRegressions() {
 
     test('סודה, לימון and שוקו do not match another food', () {
       expect(items('סודה').firstOrNull?.match?.candidate.builtinKey, isNull);
-      expect(items('לימון').firstOrNull?.match?.candidate.builtinKey, isNull);
+      // לימון is lemon, never the pomegranate (רימון) it differs from by one
+      // letter.
+      expect(items('לימון').firstOrNull?.match?.candidate.builtinKey, 'lemon');
       expect(
         items('2 לימונים').firstOrNull?.match?.candidate.builtinKey,
-        isNull,
+        'lemon',
+      );
+      expect(
+        items('רימון').firstOrNull?.match?.candidate.builtinKey,
+        'pomegranate',
       );
       expect(items('שוקו').firstOrNull?.match?.candidate.builtinKey, isNull);
     });
