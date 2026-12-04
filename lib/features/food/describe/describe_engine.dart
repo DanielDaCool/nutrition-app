@@ -6,6 +6,7 @@ library;
 
 import '../../../domain/models.dart';
 import '../nutrition_math.dart';
+import 'compound_guard.dart';
 import 'describe_memory.dart';
 import 'food_matcher.dart';
 import 'food_text.dart';
@@ -132,6 +133,7 @@ class DescribeEngine {
     final words = p.foodText.split(' ');
     if (words.length < 2 || words.length > 6) return [p];
     if (words.length == 2 && words.any(_saladWords.contains)) return [p];
+    if (blocksFoodListSplit(p.foodText)) return [p];
     final letters = RegExp(r'^[a-z\u0590-\u05ff]{3,}$');
     if (words.any((w) => !letters.hasMatch(w) || _dishWords.contains(w))) {
       return [p];
@@ -200,6 +202,21 @@ class DescribeEngine {
     'בורקס',
     'לאפה',
     'טורטיה',
+    // How a food is cooked or what kind it is: "fried rice", "dark beer".
+    'fried',
+    'baked',
+    'grilled',
+    'roasted',
+    'boiled',
+    'steamed',
+    'smoked',
+    'crispy',
+    'crispies',
+    'krispies',
+    'sparkling',
+    'dark',
+    'light',
+    'craft',
     // How a food is served or made, not a second food: "lemon juice",
     // "עוף ברוטב", "ביצה בעין".
     'juice',
@@ -232,10 +249,7 @@ class DescribeEngine {
     final percent = _asPercent(p);
     if (percent != null) return _item(key, percent);
 
-    var matches = matcher.rank(
-      p.foodText,
-      learnedKey: memory.foodFor(p.foodText),
-    );
+    var matches = _rank(p.foodText);
     // "fat free milk" -> "0% milk": with no 0% food to pick, match the plain
     // food but flag it, rather than picking something unrelated.
     if (_zeroPct.hasMatch(p.foodText) &&
@@ -278,15 +292,12 @@ class DescribeEngine {
   /// no food, or a food with no calories to divide by, nothing is converted
   /// and the item stays not understood.
   ParsedItem _kcalItem(String key, ParsedPhrase p) {
-    final matches = matcher.rank(
-      p.foodText,
-      learnedKey: memory.foodFor(p.foodText),
-    );
+    final matches = _rank(p.foodText);
     final top = matches.isEmpty ? null : matches.first;
     final usable =
         top != null &&
         top.score >= FoodMatcher.acceptScore &&
-        top.candidate.per100g.kcal > 0;
+        top.candidate.per100g.kcal >= minKcalPer100gForAmount;
     if (!usable) {
       return ParsedItem(key: key, phrase: p, matches: matches);
     }
@@ -308,17 +319,32 @@ class DescribeEngine {
     );
   }
 
+  /// Foods with fewer kcal per 100 g than this (coffee, cucumber, diet cola)
+  /// give absurd amounts from calories, so none is worked out for them.
+  static const minKcalPer100gForAmount = 20.0;
+
+  /// The most grams a calorie amount is turned into.
+  static const maxKcalGrams = 3000.0;
+
+  List<FoodMatch> _rank(String foodText) => guardCompound(
+    foodText,
+    matcher.rank(foodText, learnedKey: memory.foodFor(foodText), limit: 12),
+  ).take(8).toList();
+
   /// [kcal] of [food] as grams.
   static GramsEstimate _kcalEstimate(FoodCandidate food, double kcal) {
     final per100 = food.per100g.kcal;
-    if (per100 <= 0) {
+    if (per100 < minKcalPer100gForAmount) {
       return const GramsEstimate(
         grams: 0,
         confidence: WeightConfidence.guess,
-        explanation: 'No calories in this food, so no amount from calories',
+        explanation:
+            'Too few calories in this food to work out an amount from them',
       );
     }
-    final grams = kcal / per100 * 100;
+    final raw = kcal / per100 * 100;
+    final capped = raw > maxKcalGrams;
+    final grams = capped ? maxKcalGrams : raw;
     String n(double v) => v >= 10
         ? v.round().toString()
         : v.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
@@ -327,7 +353,7 @@ class DescribeEngine {
       confidence: WeightConfidence.guess,
       explanation:
           '${n(kcal)} kcal ÷ ${n(per100)} kcal per 100 g ≈ ${n(grams)} g '
-          '(rough guess)',
+          '${capped ? '(capped, check the amount)' : '(rough guess)'}',
     );
   }
 

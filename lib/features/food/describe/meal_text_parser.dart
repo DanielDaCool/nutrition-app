@@ -674,7 +674,10 @@ List<String> _splitRuns(String part) {
     final hasFood = [for (var i = starts[s]; i < end; i++) isFood(i)]
         .any((f) => f);
     final words = raw.sublist(starts[s], end);
-    if (!hasFood && runs.isNotEmpty) {
+    // A leftover "200 kcal" is its own (unrecognized) part, not an amount
+    // to swallow: "2 eggs 200 kcal" keeps the eggs and shows the calories.
+    final calories = words.any((w) => _kcalWords.contains(w.toLowerCase()));
+    if (!hasFood && runs.isNotEmpty && !calories) {
       runs.last.addAll(words);
     } else {
       runs.add(words);

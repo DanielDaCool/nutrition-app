@@ -391,4 +391,168 @@ void main() {
       expect(_items('eggs eggs'), hasLength(1));
     });
   });
+
+  group('snack brands with a flavour stay the snack', () {
+    test('bissli and bamba with a flavour are one item', () {
+      for (final t in [
+        'ביסלי בצל',
+        'ביסלי גריל',
+        'ביסלי פיצה',
+        'ביסלי בטטה',
+        'bissli onion',
+        'bissli pizza',
+        'onion bissli',
+      ]) {
+        final items = _items(t);
+        expect(items, hasLength(1), reason: t);
+        expect(_key(items.single), 'bissli', reason: t);
+      }
+      expect(_keys('במבה בצל'), ['bamba']);
+    });
+  });
+
+  group('compound names keep their head word', () {
+    void one(String text, String? key) {
+      final items = _items(text);
+      expect(items, hasLength(1), reason: text);
+      expect(_key(items.single), key, reason: text);
+    }
+
+    test('the flavour or ingredient food does not win', () {
+      one('corn tortilla', 'tortilla');
+      one('tomato ketchup', 'ketchup');
+      one('lemon cake', 'cake');
+      one('burger bun', 'bread_roll');
+      one('garlic powder', 'garlic');
+      one('lemon tea', 'tea');
+      one('sunflower butter', 'butter');
+      one('sunflower seed oil', 'olive_oil');
+      one('corn chips', 'fries');
+      one('pea protein', 'whey');
+      one('veggie burger', 'burger');
+      one('קטשופ עגבניות', 'ketchup');
+      one('עוגת לימון', 'cake');
+      one('אבקת שום', 'garlic');
+      one('לחמניית המבורגר', 'bread_roll');
+    });
+
+    test('names of no known food are flagged, not the modifier', () {
+      for (final t in [
+        'red wine vinegar',
+        'white wine vinegar',
+        'wine gum',
+        'rice wine',
+        'ginger beer',
+        'root beer',
+        'beer battered fish',
+        'lemon curd',
+        'corn syrup',
+        'יין אורז',
+        'חומץ יין',
+        'חומץ יין אדום',
+      ]) {
+        final items = _items(t);
+        expect(items, hasLength(lessThanOrEqualTo(1)), reason: t);
+        for (final i in items) {
+          expect(
+            {'red_wine', 'white_wine', 'beer', 'white_rice', 'corn', 'lemon'},
+            isNot(contains(_key(i))),
+            reason: t,
+          );
+          expect(i.needsLook, isTrue, reason: t);
+        }
+      }
+    });
+
+    test('a flavour food that does not fit leaves the rest alone', () {
+      one('protein powder scoop', 'whey');
+      one('דג בלימון', 'salmon');
+      one('אבקת קקאו', 'whey');
+    });
+
+    test('soups made of one vegetable are flagged, not silently converted', () {
+      for (final t in [
+        'tomato soup',
+        'onion soup',
+        'lentil soup',
+        'מרק עדשים',
+      ]) {
+        final items = _items(t);
+        expect(items, hasLength(1), reason: t);
+        expect(items.single.needsLook, isTrue, reason: t);
+      }
+    });
+
+    test('lemon water is not lemon plus water', () {
+      final items = _items('lemon water');
+      expect(items, hasLength(1));
+      expect(_key(items.single), isNot('lemon'));
+    });
+
+    test('plain wine, beer, corn and lemon still match', () {
+      expect(_keys('red wine'), ['red_wine']);
+      expect(_keys('beer'), ['beer']);
+      expect(_keys('corn'), ['corn']);
+      expect(_keys('lemon'), ['lemon']);
+      expect(_keys('lemon juice 200 ml'), isNot(contains('lemon')));
+    });
+  });
+
+  group('calories for foods with almost none', () {
+    test('coffee, tea, diet cola and cucumber get no absurd amount', () {
+      for (final t in [
+        '200 kcal coffee',
+        '100 kcal cola zero',
+        '200 kcal tea',
+        '200 kcal cucumber',
+        'קפה 100 קל',
+      ]) {
+        final items = _items(t);
+        expect(items, hasLength(1), reason: t);
+        expect(items.single.match, isNull, reason: t);
+        expect(items.single.grams, isNull, reason: t);
+        expect(items.single.needsLook, isTrue, reason: t);
+      }
+    });
+
+    test('picking another food for it does not divide by almost nothing', () {
+      final item = _items('200 kcal chocolate').single;
+      final coffee = FoodCandidate.builtin(builtinByKey('coffee_black')!);
+      expect(_engine.estimatePhrase(coffee, item.phrase).estimate.grams, 0);
+    });
+
+    test('kcal-derived grams are capped and flagged', () {
+      final item = _items('90000 kcal olive oil').single;
+      expect(item.grams, lessThanOrEqualTo(DescribeEngine.maxKcalGrams));
+      expect(item.needsLook, isTrue);
+      expect(item.gramsExplanation, contains('capped'));
+    });
+  });
+
+  group('a calorie number next to an amount is shown, not dropped', () {
+    test('2 eggs 200 kcal keeps the eggs and shows the calories', () {
+      for (final t in [
+        '2 eggs 200 kcal',
+        '3 slices bread 250 kcal',
+        '200 g chicken 300 kcal',
+        '2 ביצים 200 קל',
+      ]) {
+        final r = _parse(t);
+        expect(r.items, hasLength(1), reason: t);
+        expect(r.unrecognized, hasLength(1), reason: t);
+        expect(r.unrecognized.single, contains('kcal'), reason: t);
+      }
+      expect(_items('2 eggs 200 kcal').single.grams, 100);
+    });
+  });
+
+  group('nutrition values add up', () {
+    test('lemon and protein shake kcal match their macros', () {
+      for (final key in ['lemon', 'protein_shake']) {
+        final f = builtinByKey(key)!;
+        final fromMacros = f.proteinG * 4 + f.carbsG * 4 + f.fatG * 9;
+        expect(f.kcal, closeTo(fromMacros, 3), reason: key);
+      }
+    });
+  });
 }

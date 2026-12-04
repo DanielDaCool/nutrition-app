@@ -968,6 +968,11 @@ const List<(String, String)> _explainPhrases = [
   ('serving on the label', 'מנה לפי התווית'),
   ('your usual', 'הרגיל שלך'),
   ('(rough guess)', '(הערכה גסה)'),
+  ('(capped, check the amount)', '(מוגבל, כדאי לבדוק את הכמות)'),
+  (
+    'Too few calories in this food to work out an amount from them',
+    'אין מספיק קלוריות במזון הזה כדי לחשב כמות לפי קלוריות',
+  ),
   ('kcal per 100 g', 'קלוריות ל-100 גרם'),
   ('kcal', 'קלוריות'),
   ('typical values', 'ערכים טיפוסיים'),
