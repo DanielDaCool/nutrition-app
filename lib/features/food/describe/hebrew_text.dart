@@ -942,8 +942,11 @@ String? hebrewUnitLabel(String unitToken, double quantity) => quantity > 1
 /// Turns the English tokens [translateHebrew] wrote back into Hebrew, so a
 /// phrase can be shown the way the user typed it ("2 tbsp" -> "2 כפות").
 /// Text without Hebrew is returned unchanged.
-String untranslateHebrew(String text) {
-  if (!hasHebrew(text)) return text;
+///
+/// [typedHebrew] says the text was typed in Hebrew even if [text] is all
+/// English tokens now (a lone "בקבוק" became "bottle").
+String untranslateHebrew(String text, {bool typedHebrew = false}) {
+  if (!typedHebrew && !hasHebrew(text)) return text;
   final words = text.split(' ');
   for (var i = 0; i < words.length; i++) {
     final w = words[i];

@@ -623,4 +623,59 @@ void main() {
       }
     });
   });
+
+  group('colour and adjective words are not foods in a list', () {
+    const single = {
+      'red onion': 'onion',
+      'בצל אדום': 'onion',
+      'red apple': 'apple',
+      'תפוח אדום': 'apple',
+      'green apple lettuce': 'apple',
+      'green beans': null,
+      'black pepper coffee': null,
+      'פלפל שחור': null,
+      'פלפל ירוק': 'bell_pepper',
+      'ענבים שחורים': 'grapes',
+      'ענבים ירוקים': 'grapes',
+      'white beans': null,
+      'hot pepper': null,
+      'yellow pepper': 'bell_pepper',
+      'plain yogurt': 'yogurt',
+      'raw carrot': 'carrot',
+      'sweet potato': null,
+    };
+    single.forEach((text, key) {
+      test(text, () {
+        final items = _items(text);
+        expect(items.length, lessThanOrEqualTo(1), reason: text);
+        if (key != null) expect(_key(items.single), key);
+      });
+    });
+
+    test('intended splits still work', () {
+      expect(_items('banana apple orange'), hasLength(3));
+      expect(_items('תפוח בננה תפוז'), hasLength(3));
+      expect(_items('אורז עוף סלט'), hasLength(3));
+      expect(_items('לחם גבינה'), hasLength(2));
+      expect(_items('rice chicken salad'), hasLength(3));
+      expect(_items('burger and fries'), hasLength(2));
+    });
+  });
+
+  group('bottle', () {
+    test('a lone bottle shows the typed word', () {
+      expect(_parse('בקבוק').unrecognized, ['בקבוק']);
+      expect(_parse('bottle').unrecognized, ['bottle']);
+    });
+
+    test('a trailing count goes with a leading bottle', () {
+      expect(_items('bottle water 2').single.grams, 1000);
+      expect(_items('בקבוק מים 2').single.grams, 1000);
+    });
+
+    test('the Hebrew label exists', () {
+      expect(hebrewUnitLabel('bottle', 1), 'בקבוק');
+      expect(hebrewUnitLabel('bottles', 2), 'בקבוקים');
+    });
+  });
 }

@@ -428,6 +428,7 @@ MealTextParse parseMealText(
   String text, {
   Iterable<String> keepTogether = const [],
 }) {
+  final typedHebrew = hasHebrew(text);
   var t = _normalize(_stripListMarkers(text))
       .replaceAll(RegExp(r'[ \t]+'), ' ');
 
@@ -470,7 +471,10 @@ MealTextParse parseMealText(
       final negated = _dropNegated(raw);
       var any = false;
       for (final run in _splitRuns(negated.kept)) {
-        final p = parsePhrase(run.replaceAll('_', ' '));
+        final p = parsePhrase(
+          run.replaceAll('_', ' '),
+          typedHebrew: typedHebrew,
+        );
         if (p != null) {
           group.add(p);
           any = true;
@@ -479,7 +483,10 @@ MealTextParse parseMealText(
       // Nothing left but the negated words ("בלי בצל"): show the phrase as
       // not understood rather than losing it.
       if (!any && negated.dropped) {
-        final p = parsePhrase(raw.replaceAll('_', ' '));
+        final p = parsePhrase(
+          raw.replaceAll('_', ' '),
+          typedHebrew: typedHebrew,
+        );
         if (p != null) group.add(p.withoutFood());
       }
     }
@@ -831,8 +838,8 @@ final _gluedMinus = RegExp(r'^-\d');
 
 /// Parses one phrase ("5 spoons of cottage cheese 5%"). Returns null when it
 /// holds neither food words nor an amount (e.g. "and", "i had").
-ParsedPhrase? parsePhrase(String phrase) {
-  final original = untranslateHebrew(
+ParsedPhrase? parsePhrase(String phrase, {bool typedHebrew = false}) {
+  var original = untranslateHebrew(
     translateHebrew(phrase).trim().replaceAll(RegExp(r'\s+'), ' '),
   );
   final normalized = _normalize(phrase);
@@ -912,7 +919,16 @@ ParsedPhrase? parsePhrase(String phrase) {
       quantity = lead.quantity;
       unit = lead.unit;
       if (lead.kcal) kcalAmount = lead.quantity;
+      final bareUnit = lead.unit != null && _numberValue(tokens[0]) == null;
       tokens.removeRange(0, lead.end);
+      // "bottle water 2": a unit word with no number of its own takes the
+      // count that trails the food.
+      if (bareUnit &&
+          tokens.length >= 2 &&
+          _isDigits(tokens.last) &&
+          !tokens.last.contains(RegExp('[.,]'))) {
+        quantity = _numberValue(tokens.removeLast());
+      }
     }
   } else if (unit == null) {
     final u = _readUnit(tokens, 0);
@@ -960,6 +976,11 @@ ParsedPhrase? parsePhrase(String phrase) {
   ].join(' ');
 
   if (food.isEmpty && quantity == null && unit == null) return null;
+  // A lone Hebrew unit word ("בקבוק") was translated away before this
+  // phrase got here: show it the way it was typed.
+  if (food.isEmpty && typedHebrew && !original.contains(' ')) {
+    original = untranslateHebrew(original, typedHebrew: true);
+  }
 
   final given = quantity != null;
   var gramsAssumed = false;
