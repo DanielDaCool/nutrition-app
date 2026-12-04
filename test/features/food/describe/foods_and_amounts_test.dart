@@ -546,6 +546,74 @@ void main() {
     });
   });
 
+  group('bottles, seasoned dishes and clove counts', () {
+    void one(String text, String key, double grams) {
+      final items = _items(text);
+      expect(items, hasLength(1), reason: text);
+      expect(_key(items.single), key, reason: text);
+      expect(items.single.grams, grams, reason: text);
+    }
+
+    test('a bottle of wine is wine, never beer', () {
+      for (final t in [
+        'בקבוק יין',
+        'bottle of wine',
+        'wine bottle',
+        'wine 1 bottle',
+      ]) {
+        one(t, 'red_wine', 750);
+      }
+      expect(_keys('בקבוק יין'), isNot(contains('beer')));
+    });
+
+    test('a bottle of beer is one 330 g beer', () {
+      for (final t in ['בקבוק בירה', 'bottle of beer', 'beer bottle']) {
+        one(t, 'beer', 330);
+      }
+      one('two bottles of beer', 'beer', 660);
+      one('שני בקבוקי בירה', 'beer', 660);
+    });
+
+    test('בקבוק alone is not a food', () {
+      expect(_items('בקבוק').where((i) => i.match != null), isEmpty);
+    });
+
+    test('seasonings before a main dish stay one item', () {
+      for (final t in [
+        'lemon pepper chicken',
+        'garlic lemon chicken',
+        'lemon garlic chicken',
+        'lemon pepper salmon',
+        'honey garlic chicken',
+      ]) {
+        expect(_items(t), hasLength(1), reason: t);
+      }
+      expect(_keys('banana apple orange'), hasLength(3));
+    });
+
+    test('a clove count after the food belongs to it', () {
+      for (final t in ['garlic 3 cloves', 'שום 3 שיניים']) {
+        one(t, 'garlic', 9);
+      }
+      one('garlic 1 clove', 'garlic', 3);
+      one('3 cloves', 'garlic', 9);
+    });
+
+    test('other count units after a food stay one item', () {
+      for (final t in [
+        'bread 2 slices',
+        'eggs 2 pieces',
+        'rice 1 bowl',
+        'salad 1 plate',
+        'cola 1 can',
+        'יוגורט 2 כוסות',
+        'לחם 2 פרוסות',
+      ]) {
+        expect(_items(t), hasLength(1), reason: t);
+      }
+    });
+  });
+
   group('nutrition values add up', () {
     test('lemon and protein shake kcal match their macros', () {
       for (final key in ['lemon', 'protein_shake']) {

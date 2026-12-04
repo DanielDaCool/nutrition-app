@@ -134,6 +134,21 @@ class DescribeEngine {
     if (words.length < 2 || words.length > 6) return [p];
     if (words.length == 2 && words.any(_saladWords.contains)) return [p];
     if (blocksFoodListSplit(p.foodText)) return [p];
+    // "lemon pepper chicken": seasonings in front of a main dish describe it.
+    if (_flavourWords.containsAll(words.take(words.length - 1)) &&
+        _mainDishWords.contains(words.last)) {
+      return [
+        ParsedPhrase(
+          original: p.original,
+          quantity: p.quantity,
+          unit: p.unit,
+          foodText: words.last,
+          quantityGiven: p.quantityGiven,
+          numberAfterFood: p.numberAfterFood,
+          gramsAssumed: p.gramsAssumed,
+        ),
+      ];
+    }
     final letters = RegExp(r'^[a-z\u0590-\u05ff]{3,}$');
     if (words.any((w) => !letters.hasMatch(w) || _dishWords.contains(w))) {
       return [p];
@@ -238,6 +253,83 @@ class DescribeEngine {
     'סיר',
     'צלי',
     'אפייה',
+  };
+
+  /// A main dish word at the end of a phrase: what the words before it, when
+  /// they are all seasonings, flavour.
+  static const _mainDishWords = {
+    'chicken',
+    'fish',
+    'steak',
+    'salmon',
+    'rice',
+    'pasta',
+    'potato',
+    'potatoes',
+    'beef',
+    'turkey',
+    'shrimp',
+    'tofu',
+    'cod',
+    'lamb',
+    'pork',
+    'schnitzel',
+    'noodles',
+    'עוף',
+    'דג',
+    'סלמון',
+    'אורז',
+    'פסטה',
+    'סטייק',
+    'בשר',
+    'הודו',
+    'שניצל',
+    'טופו',
+  };
+
+  /// Seasonings and flavours that go in front of a main dish.
+  static const _flavourWords = {
+    'lemon',
+    'lime',
+    'garlic',
+    'pepper',
+    'herb',
+    'herbs',
+    'paprika',
+    'onion',
+    'bbq',
+    'teriyaki',
+    'honey',
+    'mustard',
+    'ginger',
+    'chili',
+    'spicy',
+    'curry',
+    'rosemary',
+    'thyme',
+    'oregano',
+    'basil',
+    'parsley',
+    'cumin',
+    'soy',
+    'cajun',
+    'sesame',
+    'לימון',
+    'שום',
+    'פלפל',
+    'תבלינים',
+    'פפריקה',
+    'בצל',
+    'דבש',
+    'חרדל',
+    'צילי',
+    'כמון',
+    'רוזמרין',
+    'בזיליקום',
+    'פטרוזיליה',
+    'קארי',
+    'טריאקי',
+    'ברביקיו',
   };
 
   /// "tuna salad" is a dish; in a longer list ("אורז עוף סלט") a salad is

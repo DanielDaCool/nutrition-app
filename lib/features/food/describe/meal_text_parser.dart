@@ -24,7 +24,8 @@ enum MeasureUnit {
   plate,
   can,
   scoop,
-  serving;
+  serving,
+  bottle;
 
   /// Weight and volume units convert to grams directly; the rest need a
   /// per-food or typical weight.
@@ -51,6 +52,7 @@ enum MeasureUnit {
       can => one ? 'can' : 'cans',
       scoop => one ? 'scoop' : 'scoops',
       serving => one ? 'serving' : 'servings',
+      bottle => one ? 'bottle' : 'bottles',
     };
   }
 }
@@ -203,6 +205,8 @@ const Map<String, MeasureUnit> _unitWords = {
   'plates': MeasureUnit.plate,
   'can': MeasureUnit.can,
   'cans': MeasureUnit.can,
+  'bottle': MeasureUnit.bottle,
+  'bottles': MeasureUnit.bottle,
   'tin': MeasureUnit.can,
   'tins': MeasureUnit.can,
   'scoop': MeasureUnit.scoop,
@@ -574,6 +578,11 @@ String _stripListMarkers(String t) {
   return (kept: kept.join(' '), dropped: true);
 }
 
+/// Count words for the parts of a food ("garlic 3 cloves"): after a number at
+/// the end they belong to the food before them. They still match the food on
+/// their own ("3 cloves" is garlic).
+const _partWords = {'clove', 'cloves'};
+
 const _cannedFoods = {
   'tuna',
   'sardine',
@@ -648,7 +657,10 @@ List<String> _splitRuns(String part) {
   var afterAmount = false;
   for (var i = 0; i < tokens.length; i++) {
     if (isNum(i)) {
-      if (!foodFirst && i > 0 && segHasFood && isFood(i - 1)) {
+      // "garlic 3 cloves": a count of the food's own parts, not a new item.
+      final countsParts =
+          i + 2 == tokens.length && _partWords.contains(tokens[i + 1]);
+      if (!foodFirst && i > 0 && segHasFood && isFood(i - 1) && !countsParts) {
         starts.add(i);
         segHasFood = false;
       }
@@ -917,7 +929,11 @@ ParsedPhrase? parsePhrase(String phrase) {
       if (!_isDigits(tokens[i]) && !_fraction.hasMatch(tokens[i])) continue;
       final a = _readAmount(tokens, i);
       if (a == null) continue;
-      if (a.unit != null || a.kcal || a.end == tokens.length) {
+      final countsParts =
+          a.unit == null &&
+          a.end + 1 == tokens.length &&
+          _partWords.contains(tokens[a.end]);
+      if (a.unit != null || a.kcal || a.end == tokens.length || countsParts) {
         quantity = a.quantity;
         unit = a.unit;
         if (a.kcal) kcalAmount = a.quantity;
@@ -926,6 +942,16 @@ ParsedPhrase? parsePhrase(String phrase) {
         break;
       }
     }
+  }
+
+  // "wine bottle", "beer bottle": the bottle after the food is one bottle.
+  if (quantity == null &&
+      unit == null &&
+      tokens.length >= 2 &&
+      _unitWords[tokens.last] == MeasureUnit.bottle) {
+    quantity = 1;
+    unit = MeasureUnit.bottle;
+    tokens.removeLast();
   }
 
   final food = [
