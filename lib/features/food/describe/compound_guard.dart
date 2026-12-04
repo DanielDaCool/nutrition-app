@@ -124,6 +124,106 @@ final RegExp _oneFood = RegExp(
   r'tart|curd|sorbet|muffin|protein|bun|tortilla|roll)\b',
 );
 
+/// Plant, nut and grain words: with a milk, yogurt, butter, oil, cream,
+/// cheese, drink, juice, powder or flour head they name one product.
+const Set<String> _plantWords = {
+  'oat',
+  'oats',
+  'rice',
+  'soy',
+  'soya',
+  'coconut',
+  'almond',
+  'almonds',
+  'hazelnut',
+  'cashew',
+  'pea',
+  'peanut',
+  'peanuts',
+  'sunflower',
+  'walnut',
+  'pistachio',
+  'macadamia',
+  'hemp',
+  'flax',
+  'sesame',
+  'barley',
+  'spelt',
+  'quinoa',
+  'nut',
+  'nuts',
+  'corn',
+  'wheat',
+  'chickpea',
+  'lentil',
+  'tahini',
+  'שיבולת',
+  'שועל',
+  'אורז',
+  'סויה',
+  'קוקוס',
+  'שקדים',
+  'שקד',
+  'אגוזים',
+  'אגוז',
+  'קשיו',
+  'בוטנים',
+  'בוטן',
+  'אפונה',
+  'חמניות',
+  'פיסטוק',
+  'שומשום',
+  'שעורה',
+  'כוסמין',
+  'קינואה',
+  'תירס',
+  'חיטה',
+  'המפ',
+  'פקאן',
+  'לוז',
+};
+
+const Set<String> _plantHeads = {
+  'milk',
+  'yogurt',
+  'yoghurt',
+  'butter',
+  'oil',
+  'cream',
+  'cheese',
+  'drink',
+  'juice',
+  'powder',
+  'flour',
+  'חלב',
+  'יוגורט',
+  'חמאת',
+  'חמאה',
+  'שמן',
+  'שמנת',
+  'גבינת',
+  'גבינה',
+  'משקה',
+  'מיץ',
+  'אבקת',
+  'קמח',
+};
+
+bool _plantCompound(List<String> tokens) {
+  if (tokens.length < 2) return false;
+  final hebrew = hasHebrew(tokens.first);
+  final head = hebrew ? tokens.first : tokens.last;
+  if (_plantHeads.contains(head)) {
+    final rest = hebrew ? tokens.skip(1) : tokens.take(tokens.length - 1);
+    if (rest.any(_plantWords.contains)) return true;
+  }
+  // "milk oat": the same pair the other way round.
+  return !hebrew &&
+      tokens.length == 2 &&
+      _plantHeads.contains(tokens.first) &&
+      _plantWords.contains(tokens.last);
+}
+
 /// True when [phrase] must stay one phrase: a snack brand with its flavour
 /// ("ביסלי בצל"), a flavour food with what it flavours ("lemon water"), or
 /// a name from the lists above.
@@ -136,6 +236,12 @@ bool blocksFoodListSplit(String phrase) {
   }
   final tokens = foodTokens(phrase);
   if (tokens.any(_snackTokens.contains)) return true;
+  // "oat milk banana": a plant compound anywhere in the list stays whole.
+  for (var n = 2; n <= 3 && n <= tokens.length; n++) {
+    for (var i = 0; i + n <= tokens.length; i++) {
+      if (_plantCompound(tokens.sublist(i, i + n))) return true;
+    }
+  }
   // "protein bread", "חמאת שקדים", "חטיף תירס": the head word and what it
   // is made of or flavoured with.
   if (tokens.contains('protein') || tokens.contains('חלבון')) return true;

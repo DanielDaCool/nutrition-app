@@ -928,6 +928,12 @@ ParsedPhrase? parsePhrase(String phrase, {bool typedHebrew = false}) {
           _isDigits(tokens.last) &&
           !tokens.last.contains(RegExp('[.,]'))) {
         quantity = _numberValue(tokens.removeLast());
+      } else if (bareUnit &&
+          tokens.length == 1 &&
+          _isDigits(tokens.first) &&
+          !tokens.first.contains(RegExp('[.,]'))) {
+        // "bottle 2": a count and no food. Not understood, shown as typed.
+        tokens.clear();
       }
     }
   } else if (unit == null) {
@@ -978,7 +984,9 @@ ParsedPhrase? parsePhrase(String phrase, {bool typedHebrew = false}) {
   if (food.isEmpty && quantity == null && unit == null) return null;
   // A lone Hebrew unit word ("בקבוק") was translated away before this
   // phrase got here: show it the way it was typed.
-  if (food.isEmpty && typedHebrew && !original.contains(' ')) {
+  if (food.isEmpty &&
+      typedHebrew &&
+      (!original.contains(' ') || unit != null && kcalAmount == null)) {
     original = untranslateHebrew(original, typedHebrew: true);
   }
 

@@ -678,4 +678,66 @@ void main() {
       expect(hebrewUnitLabel('bottles', 2), 'בקבוקים');
     });
   });
+
+  group('plant milks and nut butters stay one item', () {
+    test('a plant compound is never split into its words', () {
+      for (final t in [
+        'oat milk',
+        'milk oat',
+        'soy milk',
+        'coconut milk',
+        'hazelnut milk',
+        'cashew milk',
+        'pea milk',
+        'oat drink',
+        'oat cream',
+        'soy yogurt',
+        'coconut yogurt',
+        'peanut butter',
+        'almond butter',
+        'cashew butter',
+        'hazelnut butter',
+        'sunflower butter',
+        'coconut oil',
+        'peanut oil',
+        'oat flour',
+        'חלב שיבולת שועל',
+        'חלב אורז',
+        'חלב סויה',
+        'חלב קוקוס',
+        'חלב אגוזים',
+        'יוגורט סויה',
+        'חמאת בוטנים',
+        'חמאת קשיו',
+        'שמן קוקוס',
+      ]) {
+        expect(_items(t), hasLength(1), reason: t);
+        expect(_parse(t).unrecognized, isEmpty, reason: t);
+      }
+    });
+
+    test('an oat milk guess is flagged, not exact', () {
+      final i = _items('oat milk').single;
+      expect(i.needsLook, isTrue);
+      expect(i.grams, 100);
+    });
+
+    test('an existing food still matches', () {
+      expect(_keys('almond milk'), ['almond_milk']);
+      expect(_keys('חלב שקדים'), ['almond_milk']);
+    });
+
+    test('inside a longer list the compound stays whole', () {
+      expect(_items('sweet potato + oat milk'), hasLength(2));
+      expect(_items('oat milk banana'), hasLength(1));
+      expect(_items('banana oat milk'), hasLength(1));
+    });
+
+    test('a bare unit and a count shows as typed', () {
+      expect(_parse('bottle 2').items, isEmpty);
+      expect(_parse('bottle 2').unrecognized, ['bottle 2']);
+      expect(_parse('בקבוק 2').unrecognized, ['בקבוק 2']);
+      expect(_items('bottle water 2').single.grams, 1000);
+    });
+  });
 }
