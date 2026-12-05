@@ -6,6 +6,7 @@ library;
 
 import '../../../domain/models.dart';
 import '../nutrition_math.dart';
+import 'compound_guard.dart';
 import 'describe_memory.dart';
 import 'food_matcher.dart';
 import 'food_text.dart';
@@ -108,26 +109,401 @@ class DescribeEngine {
     final items = <ParsedItem>[];
     final unrecognized = <String>[];
     final seen = <String, int>{};
-    for (final p in parsed.phrases) {
-      if (p.foodText.isEmpty) {
-        unrecognized.add(p.original);
-        continue;
+    for (final phrase in parsed.phrases) {
+      for (final p in _splitFoodList(phrase)) {
+        if (p.foodText.isEmpty) {
+          unrecognized.add(p.original);
+          continue;
+        }
+        final base = normalizePhrase(p.original);
+        final n = seen[base] = (seen[base] ?? 0) + 1;
+        items.add(_item('$base#$n', p));
       }
-      final base = normalizePhrase(p.original);
-      final n = seen[base] = (seen[base] ?? 0) + 1;
-      items.add(_item('$base#$n', p));
     }
     return ParseResult(items: items, unrecognized: unrecognized);
   }
 
+  /// "banana apple orange" with no amount and no separator: when every word
+  /// alone is a different food, and no food's name holds two of them (that
+  /// would be "olive oil", "cottage cheese", "peanut butter jam"), these are
+  /// separate items. Anything less sure is left as one phrase: an invented
+  /// split is worse than a flagged guess.
+  List<ParsedPhrase> _splitFoodList(ParsedPhrase p) {
+    if (p.quantityGiven || p.isAlternative || p.kcalAmount != null) return [p];
+    final words = p.foodText.split(' ');
+    if (words.length < 2 || words.length > 6) return [p];
+    if (words.length == 2 && words.any(_saladWords.contains)) return [p];
+    if (blocksFoodListSplit(p.foodText)) return [p];
+    // "lemon pepper chicken": seasonings in front of a main dish describe it.
+    if (_flavourWords.containsAll(words.take(words.length - 1)) &&
+        _mainDishWords.contains(words.last)) {
+      return [
+        ParsedPhrase(
+          original: p.original,
+          quantity: p.quantity,
+          unit: p.unit,
+          foodText: words.last,
+          quantityGiven: p.quantityGiven,
+          numberAfterFood: p.numberAfterFood,
+          gramsAssumed: p.gramsAssumed,
+        ),
+      ];
+    }
+    // "red onion", "בצל אדום", "hot pepper": a colour or an adjective
+    // describes the food next to it; read as a food of its own it would add
+    // a wrong item (red wine, lettuce, hot dog).
+    // ("orange" last is the fruit: "banana apple orange".)
+    if (words.any(_modifierWords.contains) ||
+        words.take(words.length - 1).contains('orange')) {
+      return [p];
+    }
+    final letters = RegExp(r'^[a-z\u0590-\u05ff]{3,}$');
+    if (words.any((w) => !letters.hasMatch(w) || _dishWords.contains(w))) {
+      return [p];
+    }
+    final tokens = foodTokens(p.foodText);
+    if (tokens.length != words.length || matcher.hasNameWith(tokens)) {
+      return [p];
+    }
+    final whole = matcher.rank(p.foodText, limit: 1);
+    if (whole.isNotEmpty && whole.first.isConfident) return [p];
+    final foods = <String>{};
+    for (final w in words) {
+      final top = matcher.rank(w, limit: 1);
+      if (top.isEmpty || !top.first.isConfident) return [p];
+      // Two words that are the same food ("egg eggs") are one item.
+      if (!foods.add(top.first.candidate.key)) return [p];
+    }
+    return [
+      for (final w in words)
+        ParsedPhrase(
+          original: w,
+          quantity: 1,
+          unit: null,
+          foodText: w,
+          quantityGiven: false,
+        ),
+    ];
+  }
+
+  /// Colours and adjectives (English and Hebrew, singular, feminine and
+  /// plural): a phrase holding one is never split into a food list.
+  static const _modifierWords = {
+    'red',
+    'green',
+    'black',
+    'white',
+    'yellow',
+    'brown',
+    'purple',
+    'pink',
+    'blue',
+    'golden',
+    'gold',
+    'dark',
+    'light',
+    'hot',
+    'spicy',
+    'sweet',
+    'plain',
+    'raw',
+    'fresh',
+    'dry',
+    'dried',
+    'fried',
+    'baked',
+    'boiled',
+    'grilled',
+    'roasted',
+    'smoked',
+    'frozen',
+    'canned',
+    'whole',
+    'low',
+    'diet',
+    'big',
+    'small',
+    'large',
+    'mini',
+    'cooked',
+    'sour',
+    'salty',
+    'unsweetened',
+    'natural',
+    'regular',
+    'organic',
+    'lean',
+    'fat',
+    'free',
+    'mild',
+    'wild',
+    'sliced',
+    'chopped',
+    'mashed',
+    'steamed',
+    'אדום',
+    'אדומה',
+    'אדומים',
+    'אדומות',
+    'ירוק',
+    'ירוקה',
+    'ירוקים',
+    'ירוקות',
+    'שחור',
+    'שחורה',
+    'שחורים',
+    'שחורות',
+    'לבן',
+    'לבנה',
+    'לבנים',
+    'לבנות',
+    'צהוב',
+    'צהובה',
+    'צהובים',
+    'צהובות',
+    'סגול',
+    'סגולה',
+    'סגולים',
+    'סגולות',
+    'חום',
+    'חומה',
+    'חומים',
+    'חומות',
+    'כתום',
+    'כתומה',
+    'כתומים',
+    'כתומות',
+    'ורוד',
+    'ורודה',
+    'כחול',
+    'כחולה',
+    'זהוב',
+    'חריף',
+    'חריפה',
+    'חריפים',
+    'חריפות',
+    'מתוק',
+    'מתוקה',
+    'מתוקים',
+    'טרי',
+    'טרייה',
+    'טריים',
+    'יבש',
+    'יבשה',
+    'יבשים',
+    'מטוגן',
+    'מטוגנת',
+    'מטוגנים',
+    'אפוי',
+    'אפויה',
+    'אפויים',
+    'מבושל',
+    'מבושלת',
+    'מבושלים',
+    'צלוי',
+    'צלויה',
+    'צלויים',
+    'מעושן',
+    'מעושנת',
+    'קפוא',
+    'קפואה',
+    'קפואים',
+    'שלם',
+    'שלמה',
+    'שלמים',
+    'גדול',
+    'גדולה',
+    'גדולים',
+    'קטן',
+    'קטנה',
+    'קטנים',
+    'דיאט',
+    'לייט',
+    'רגיל',
+    'רגילה',
+    'טבעי',
+    'טבעית',
+    'חי',
+    'חיה',
+    'כבוש',
+    'כבושים',
+    'כבושה',
+    'מעורב',
+    'פרוס',
+    'קצוץ',
+    'טחון',
+    'מרוסק',
+    'מאודה',
+    'חמוץ',
+    'חמוצים',
+    'מלוח',
+    'עדין',
+  };
+
+  /// Words that name a dish built from other foods ("tuna sandwich",
+  /// "cheese pizza"): next to another food word they are one item.
+  static const _dishWords = {
+    'sandwich',
+    'burger',
+    'hamburger',
+    'cheeseburger',
+    'pizza',
+    'soup',
+    'cake',
+    'toast',
+    'wrap',
+    'shake',
+    'sushi',
+    'pie',
+    'burekas',
+    'cookie',
+    'cookies',
+    'bar',
+    'noodles',
+    'עוגיות',
+    'עוגיה',
+    'עוגייה',
+    'עוגיית',
+    'כריך',
+    'סנדוויץ',
+    'המבורגר',
+    'בורגר',
+    'פיצה',
+    'מרק',
+    'עוגה',
+    'עוגת',
+    'טוסט',
+    'שייק',
+    'סושי',
+    'פשטידה',
+    'בורקס',
+    'לאפה',
+    'טורטיה',
+    // How a food is cooked or what kind it is: "fried rice", "dark beer".
+    'fried',
+    'baked',
+    'grilled',
+    'roasted',
+    'boiled',
+    'steamed',
+    'smoked',
+    'crispy',
+    'crispies',
+    'krispies',
+    'sparkling',
+    'dark',
+    'light',
+    'craft',
+    // How a food is served or made, not a second food: "lemon juice",
+    // "עוף ברוטב", "ביצה בעין".
+    'juice',
+    'sauce',
+    'oil',
+    'cream',
+    'powder',
+    'drink',
+    'מיץ',
+    'רוטב',
+    'שמן',
+    'שמנת',
+    'עין',
+    'מים',
+    'תבלינים',
+    'ציפוי',
+    'גריל',
+    'תנור',
+    'סיר',
+    'צלי',
+    'אפייה',
+  };
+
+  /// A main dish word at the end of a phrase: what the words before it, when
+  /// they are all seasonings, flavour.
+  static const _mainDishWords = {
+    'chicken',
+    'fish',
+    'steak',
+    'salmon',
+    'rice',
+    'pasta',
+    'potato',
+    'potatoes',
+    'beef',
+    'turkey',
+    'shrimp',
+    'tofu',
+    'cod',
+    'lamb',
+    'pork',
+    'schnitzel',
+    'noodles',
+    'עוף',
+    'דג',
+    'סלמון',
+    'אורז',
+    'פסטה',
+    'סטייק',
+    'בשר',
+    'הודו',
+    'שניצל',
+    'טופו',
+  };
+
+  /// Seasonings and flavours that go in front of a main dish.
+  static const _flavourWords = {
+    'lemon',
+    'lime',
+    'garlic',
+    'pepper',
+    'herb',
+    'herbs',
+    'paprika',
+    'onion',
+    'bbq',
+    'teriyaki',
+    'honey',
+    'mustard',
+    'ginger',
+    'chili',
+    'spicy',
+    'curry',
+    'rosemary',
+    'thyme',
+    'oregano',
+    'basil',
+    'parsley',
+    'cumin',
+    'soy',
+    'cajun',
+    'sesame',
+    'לימון',
+    'שום',
+    'פלפל',
+    'תבלינים',
+    'פפריקה',
+    'בצל',
+    'דבש',
+    'חרדל',
+    'צילי',
+    'כמון',
+    'רוזמרין',
+    'בזיליקום',
+    'פטרוזיליה',
+    'קארי',
+    'טריאקי',
+    'ברביקיו',
+  };
+
+  /// "tuna salad" is a dish; in a longer list ("אורז עוף סלט") a salad is
+  /// one more item.
+  static const _saladWords = {'salad', 'סלט'};
+
   ParsedItem _item(String key, ParsedPhrase p) {
+    if (p.kcalAmount != null) return _kcalItem(key, p);
     final percent = _asPercent(p);
     if (percent != null) return _item(key, percent);
 
-    var matches = matcher.rank(
-      p.foodText,
-      learnedKey: memory.foodFor(p.foodText),
-    );
+    var matches = _rank(p.foodText);
     // "fat free milk" -> "0% milk": with no 0% food to pick, match the plain
     // food but flag it, rather than picking something unrelated.
     if (_zeroPct.hasMatch(p.foodText) &&
@@ -145,6 +521,7 @@ class DescribeEngine {
             numberAfterFood: p.numberAfterFood,
             gramsAssumed: p.gramsAssumed,
             isAlternative: true,
+            kcalAmount: p.kcalAmount,
           ),
         );
       }
@@ -161,6 +538,76 @@ class DescribeEngine {
       match: match,
       estimate: est?.estimate,
       countedAsPieces: est != null && est.unit != p.unit,
+    );
+  }
+
+  /// "200 kcal chocolate": grams from the food's calories. A guess (the
+  /// calories of "typical" foods vary), so it is flagged and explained. With
+  /// no food, or a food with no calories to divide by, nothing is converted
+  /// and the item stays not understood.
+  ParsedItem _kcalItem(String key, ParsedPhrase p) {
+    final matches = _rank(p.foodText);
+    final top = matches.isEmpty ? null : matches.first;
+    final usable =
+        top != null &&
+        top.score >= FoodMatcher.acceptScore &&
+        top.candidate.per100g.kcal >= minKcalPer100gForAmount;
+    if (!usable) {
+      return ParsedItem(key: key, phrase: p, matches: matches);
+    }
+    final est = _kcalEstimate(top.candidate, p.kcalAmount!);
+    return ParsedItem(
+      key: key,
+      phrase: ParsedPhrase(
+        original: p.original,
+        quantity: est.grams,
+        unit: MeasureUnit.gram,
+        foodText: p.foodText,
+        quantityGiven: true,
+        isAlternative: p.isAlternative,
+        kcalAmount: p.kcalAmount,
+      ),
+      matches: matches,
+      match: top,
+      estimate: est,
+    );
+  }
+
+  /// Foods with fewer kcal per 100 g than this (coffee, cucumber, diet cola)
+  /// give absurd amounts from calories, so none is worked out for them.
+  static const minKcalPer100gForAmount = 20.0;
+
+  /// The most grams a calorie amount is turned into.
+  static const maxKcalGrams = 3000.0;
+
+  List<FoodMatch> _rank(String foodText) => guardCompound(
+    foodText,
+    matcher.rank(foodText, learnedKey: memory.foodFor(foodText), limit: 12),
+  ).take(8).toList();
+
+  /// [kcal] of [food] as grams.
+  static GramsEstimate _kcalEstimate(FoodCandidate food, double kcal) {
+    final per100 = food.per100g.kcal;
+    if (per100 < minKcalPer100gForAmount) {
+      return const GramsEstimate(
+        grams: 0,
+        confidence: WeightConfidence.guess,
+        explanation:
+            'Too few calories in this food to work out an amount from them',
+      );
+    }
+    final raw = kcal / per100 * 100;
+    final capped = raw > maxKcalGrams;
+    final grams = capped ? maxKcalGrams : raw;
+    String n(double v) => v >= 10
+        ? v.round().toString()
+        : v.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+    return GramsEstimate(
+      grams: grams,
+      confidence: WeightConfidence.guess,
+      explanation:
+          '${n(kcal)} kcal ÷ ${n(per100)} kcal per 100 g ≈ ${n(grams)} g '
+          '${capped ? '(capped, check the amount)' : '(rough guess)'}',
     );
   }
 
@@ -197,6 +644,13 @@ class DescribeEngine {
     FoodCandidate food,
     ParsedPhrase p,
   ) {
+    // Picking another food for "200 kcal chocolate" converts again.
+    if (p.kcalAmount != null) {
+      return (
+        estimate: _kcalEstimate(food, p.kcalAmount!),
+        unit: MeasureUnit.gram,
+      );
+    }
     if (p.gramsAssumed && !p.numberAfterFood && _looksPlural(p.foodText)) {
       final pieces = gramsFor(food, p.quantity, MeasureUnit.piece);
       if (pieces.confidence != WeightConfidence.guess) {

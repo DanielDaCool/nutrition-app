@@ -101,6 +101,11 @@ const Map<String, String> _units = {
   'פחיות': 'cans',
   'קופסאות': 'cans',
   'סקופ': 'scoop',
+  'שיניים': 'cloves',
+  'שן': 'clove',
+  'בקבוק': 'bottle',
+  'בקבוקי': 'bottle',
+  'בקבוקים': 'bottles',
   'שקית': 'serving',
   'שקיות': 'servings',
   'חבילה': 'serving',
@@ -263,6 +268,9 @@ final _abbreviations = <(RegExp, String)>[
   (RegExp('(?<=\\d)\\s*כ[\'׳’](?=\\s|\$|[,.;!?])'), ' כף'),
   (RegExp('(?<![$_letters])כפ[\'׳’]'), 'כף'),
   (RegExp('(?<![$_letters])פרוס[\'׳’]'), 'פרוסה'),
+  // Calories: "קל" alone is "light", so the short form needs a number.
+  (RegExp('(?<=\\d)\\s*קל[\'׳’]?(?![$_letters])'), ' kcal '),
+  (RegExp('(?<![$_letters])קלורי(?:ות|ה|ים)(?![$_letters])'), 'kcal'),
 ];
 final _approx = RegExp('[~≈]');
 final _slashBetween = RegExp('(?<=[$_letters])/(?=[$_letters])');
@@ -897,10 +905,13 @@ const Map<String, String> _back = {
   'can': 'קופסה',
   'cans': 'קופסאות',
   'scoop': 'סקופ',
+  'bottle': 'בקבוק',
+  'bottles': 'בקבוקים',
   'half': 'חצי',
   'quarter': 'רבע',
   'dozen': 'תריסר',
   'few': 'כמה',
+  'kcal': 'קלוריות',
   'with': 'עם',
   'plus': 'פלוס',
   'or': 'או',
@@ -931,8 +942,11 @@ String? hebrewUnitLabel(String unitToken, double quantity) => quantity > 1
 /// Turns the English tokens [translateHebrew] wrote back into Hebrew, so a
 /// phrase can be shown the way the user typed it ("2 tbsp" -> "2 כפות").
 /// Text without Hebrew is returned unchanged.
-String untranslateHebrew(String text) {
-  if (!hasHebrew(text)) return text;
+///
+/// [typedHebrew] says the text was typed in Hebrew even if [text] is all
+/// English tokens now (a lone "בקבוק" became "bottle").
+String untranslateHebrew(String text, {bool typedHebrew = false}) {
+  if (!typedHebrew && !hasHebrew(text)) return text;
   final words = text.split(' ');
   for (var i = 0; i < words.length; i++) {
     final w = words[i];
@@ -964,6 +978,13 @@ const List<(String, String)> _explainPhrases = [
   ('serving on the label', 'מנה לפי התווית'),
   ('your usual', 'הרגיל שלך'),
   ('(rough guess)', '(הערכה גסה)'),
+  ('(capped, check the amount)', '(מוגבל, כדאי לבדוק את הכמות)'),
+  (
+    'Too few calories in this food to work out an amount from them',
+    'אין מספיק קלוריות במזון הזה כדי לחשב כמות לפי קלוריות',
+  ),
+  ('kcal per 100 g', 'קלוריות ל-100 גרם'),
+  ('kcal', 'קלוריות'),
   ('typical values', 'ערכים טיפוסיים'),
   ('You set', 'הגדרת'),
   ('label:', 'תווית:'),

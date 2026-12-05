@@ -89,6 +89,7 @@ const _plate = MeasureUnit.plate;
 const _can = MeasureUnit.can;
 const _scoop = MeasureUnit.scoop;
 const _serving = MeasureUnit.serving;
+const _bottle = MeasureUnit.bottle;
 
 /// Typical grams per unit. More specific entries come first ("egg white"
 /// before "egg", "olive oil" before "olive").
@@ -150,7 +151,12 @@ const List<_FoodUnits> _table = [
   ),
   _FoodUnits(['tea'], {_cup: 240, _glass: 240}),
   _FoodUnits(['juice'], {_glass: 240, _cup: 240}),
-  _FoodUnits(['cola', 'soda'], {_can: 330, _glass: 240, _cup: 240}),
+  _FoodUnits(
+    ['cola', 'soda'],
+    {_can: 330, _bottle: 500, _glass: 240, _cup: 240},
+  ),
+  _FoodUnits(['wine'], {_bottle: 750, _glass: 150, _cup: 150}),
+  _FoodUnits(['water'], {_bottle: 500}),
   _FoodUnits(['tuna'], {_can: 110}),
   _FoodUnits(['shakshuka'], {_plate: 300, _bowl: 300, _serving: 250}),
   _FoodUnits(['salad'], {_bowl: 200, _plate: 250, _cup: 100, _serving: 150}),
@@ -222,6 +228,7 @@ const Map<MeasureUnit, double> _generic = {
   _plate: 350,
   _scoop: 30,
   _can: 160,
+  _bottle: 500,
   _piece: 100,
   _serving: 100,
 };

@@ -172,6 +172,21 @@ class FoodMatcher {
 
   final List<_Indexed> _index;
 
+  /// True when one name or alias of some food holds at least [atLeast] of
+  /// the distinct [tokens] (in any order): "peanut butter" for the words
+  /// "peanut butter jam", "milk chocolate" for "chocolate milk".
+  bool hasNameWith(List<String> tokens, {int atLeast = 2}) {
+    final wanted = tokens.toSet();
+    for (final c in _index) {
+      for (final t in c.targets) {
+        if (t.words.toSet().where(wanted.contains).length >= atLeast) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /// All candidates, in the order given.
   Iterable<FoodCandidate> get candidates => _index.map((i) => i.candidate);
 
@@ -230,7 +245,10 @@ class FoodMatcher {
       } else if (c.percents.isNotEmpty) {
         best -= 0.3;
       } else {
-        best -= 0.05;
+        // A food with no % in its name still fits when the name was said in
+        // full ("yogurt 3%"); one matched only in part ("milk 5%" against
+        // "Milk chocolate") is a different food.
+        best -= best >= 0.95 ? 0.05 : 0.3;
       }
     } else if (c.percents.isNotEmpty) {
       best -= 0.01;
@@ -263,11 +281,13 @@ class FoodMatcher {
     for (final w in said) {
       var m = 0.0;
       var inTarget = false;
+      var prefix = false;
       for (final t in target) {
         final v = _wordMatch(w, t);
         if (v > m) {
           m = v;
           inTarget = true;
+          prefix = _isPrefixOnly(w, t);
         }
       }
       for (final b in brand) {
@@ -275,7 +295,14 @@ class FoodMatcher {
         if (v > m) {
           m = v;
           inTarget = false;
+          prefix = _isPrefixOnly(w, b);
         }
+      }
+      // A word that is only the start of another ("ham" of "hamburger") is a
+      // guess, not a match: never confident.
+      if (prefix) {
+        fuzzy = true;
+        swap = true;
       }
       matched += m;
       if (m >= hebrewTypoScore && m < 0.8) {
@@ -313,6 +340,12 @@ class FoodMatcher {
     }
     return 0;
   }
+
+  static bool _isPrefixOnly(String said, String word) =>
+      said != word &&
+      !hasHebrew(said) &&
+      said.length >= 3 &&
+      word.startsWith(said);
 
   static const _homophones = {'טת', 'תט', 'כק', 'קכ', 'אע', 'עא'};
 

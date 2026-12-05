@@ -87,9 +87,9 @@ void main() {
           reason: said,
         );
       });
-      expect(_items('לימון').single.match, isNull);
+      expect(_key(_items('לימון').single), 'lemon');
       expect(_items('שוקו').single.match, isNull);
-      expect(_items('אפונה').single.match, isNull);
+      expect(_key(_items('אפונה').single), 'peas');
     });
 
     test('isHebrewTypoOf guards', () {
@@ -234,7 +234,7 @@ void main() {
       expect(_key(_items('סקופ חלבון').single), 'whey');
       expect(_key(_items('30 חלבון').single), 'whey');
       expect(_key(_items('אבקת חלבון').single), 'whey');
-      expect(_key(_items('שייק חלבון').single), 'whey');
+      expect(_key(_items('שייק חלבון').single), 'protein_shake');
       expect(_key(_items('100 גרם חלבון ביצה').single), 'egg_white');
       expect(
         translateHebrew(translateHebrew('30 גרם חלבון')),

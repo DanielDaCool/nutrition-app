@@ -24,7 +24,8 @@ enum MeasureUnit {
   plate,
   can,
   scoop,
-  serving;
+  serving,
+  bottle;
 
   /// Weight and volume units convert to grams directly; the rest need a
   /// per-food or typical weight.
@@ -51,6 +52,7 @@ enum MeasureUnit {
       can => one ? 'can' : 'cans',
       scoop => one ? 'scoop' : 'scoops',
       serving => one ? 'serving' : 'servings',
+      bottle => one ? 'bottle' : 'bottles',
     };
   }
 }
@@ -66,6 +68,7 @@ class ParsedPhrase {
     this.numberAfterFood = false,
     this.gramsAssumed = false,
     this.isAlternative = false,
+    this.kcalAmount,
   });
 
   /// The phrase as typed, lowercased and tidied ("200g" -> "200 g"), without
@@ -97,6 +100,12 @@ class ParsedPhrase {
   /// ate one of them, so the item needs a look.
   final bool isAlternative;
 
+  /// The amount was said in calories ("200 kcal chocolate"): [quantity] is
+  /// then that number with [unit] gram, until the engine converts it to
+  /// grams with the food's calories. Not a unit of its own, so it never
+  /// reaches a saved unit weight.
+  final double? kcalAmount;
+
   /// The same phrase with no food words: shown as not understood.
   ParsedPhrase withoutFood() => ParsedPhrase(
     original: original,
@@ -104,6 +113,7 @@ class ParsedPhrase {
     unit: unit,
     foodText: '',
     quantityGiven: quantityGiven,
+    kcalAmount: kcalAmount,
   );
 
   ParsedPhrase asAlternative() => ParsedPhrase(
@@ -115,6 +125,7 @@ class ParsedPhrase {
     numberAfterFood: numberAfterFood,
     gramsAssumed: gramsAssumed,
     isAlternative: true,
+    kcalAmount: kcalAmount,
   );
 
   @override
@@ -194,6 +205,8 @@ const Map<String, MeasureUnit> _unitWords = {
   'plates': MeasureUnit.plate,
   'can': MeasureUnit.can,
   'cans': MeasureUnit.can,
+  'bottle': MeasureUnit.bottle,
+  'bottles': MeasureUnit.bottle,
   'tin': MeasureUnit.can,
   'tins': MeasureUnit.can,
   'scoop': MeasureUnit.scoop,
@@ -236,6 +249,20 @@ const Map<String, MeasureUnit> _twoWordUnits = {
   'tea spoons': MeasureUnit.teaspoon,
   'coffee spoon': MeasureUnit.teaspoon,
   'coffee spoons': MeasureUnit.teaspoon,
+};
+
+/// Calorie words: an amount in these ("200 kcal chocolate") is converted to
+/// grams from the food's calories. Not [MeasureUnit]s (the grams they give
+/// depend on the food, and units are saved by name in the learned weights).
+const Set<String> _kcalWords = {
+  'kcal',
+  'kcals',
+  'cal',
+  'cals',
+  'calorie',
+  'calories',
+  'kilocalorie',
+  'kilocalories',
 };
 
 /// The unit named by [word] alone, if it is one.
@@ -401,7 +428,9 @@ MealTextParse parseMealText(
   String text, {
   Iterable<String> keepTogether = const [],
 }) {
-  var t = _normalize(text).replaceAll(RegExp(r'[ \t]+'), ' ');
+  final typedHebrew = hasHebrew(text);
+  var t = _normalize(_stripListMarkers(text))
+      .replaceAll(RegExp(r'[ \t]+'), ' ');
 
   // The meal comes from where the user tapped, so "for breakfast" is just
   // dropped rather than read as a food.
@@ -442,7 +471,10 @@ MealTextParse parseMealText(
       final negated = _dropNegated(raw);
       var any = false;
       for (final run in _splitRuns(negated.kept)) {
-        final p = parsePhrase(run.replaceAll('_', ' '));
+        final p = parsePhrase(
+          run.replaceAll('_', ' '),
+          typedHebrew: typedHebrew,
+        );
         if (p != null) {
           group.add(p);
           any = true;
@@ -451,7 +483,10 @@ MealTextParse parseMealText(
       // Nothing left but the negated words ("בלי בצל"): show the phrase as
       // not understood rather than losing it.
       if (!any && negated.dropped) {
-        final p = parsePhrase(raw.replaceAll('_', ' '));
+        final p = parsePhrase(
+          raw.replaceAll('_', ' '),
+          typedHebrew: typedHebrew,
+        );
         if (p != null) group.add(p.withoutFood());
       }
     }
@@ -467,6 +502,24 @@ MealTextParse parseMealText(
 }
 
 final _orWord = RegExp(r'\bor\b');
+
+final _listStart = RegExp(r'^\s*\d{1,2}[.)]');
+final _listMarker = RegExp(
+  r'(^|[\n;,])[ \t]*\d{1,2}(?:\.(?=[ \t]+\S)|\)[ \t]*)',
+  multiLine: true,
+);
+final _inlineListMarker = RegExp(
+  r'(?<=\s)\d{1,2}(?:\.(?=[ \t]+[^\d\s])|\)[ \t]*)',
+);
+
+/// Removes list numbering: "1. egg", "2) bread", and "1. egg 2. toast" typed
+/// on one line. "1 egg" and "1.5 cups" are amounts and stay.
+String _stripListMarkers(String t) {
+  final inline = _listStart.hasMatch(t);
+  t = t.replaceAllMapped(_listMarker, (m) => '${m[1]} ');
+  if (inline) t = t.replaceAll(_inlineListMarker, ' ');
+  return t;
+}
 
 /// Removes what a "without"/"no" clause negates from [part]: "coffee
 /// without sugar 2 cups" keeps "coffee 2 cups", so an amount after the
@@ -495,6 +548,7 @@ final _orWord = RegExp(r'\bor\b');
         _numberValue(t) == null &&
         !_fillers.contains(t) &&
         t != 'x' &&
+        !_kcalWords.contains(t) &&
         !_unitWords.containsKey(t);
   });
 
@@ -531,6 +585,11 @@ final _orWord = RegExp(r'\bor\b');
   return (kept: kept.join(' '), dropped: true);
 }
 
+/// Count words for the parts of a food ("garlic 3 cloves"): after a number at
+/// the end they belong to the food before them. They still match the food on
+/// their own ("3 cloves" is garlic).
+const _partWords = {'clove', 'cloves'};
+
 const _cannedFoods = {
   'tuna',
   'sardine',
@@ -563,6 +622,7 @@ List<String> _splitRuns(String part) {
         !_fillers.contains(t) &&
         t != 'x' &&
         !_unitWords.containsKey(t) &&
+        !_kcalWords.contains(t) &&
         _readUnit(tokens, i) == null;
   }
 
@@ -604,7 +664,10 @@ List<String> _splitRuns(String part) {
   var afterAmount = false;
   for (var i = 0; i < tokens.length; i++) {
     if (isNum(i)) {
-      if (!foodFirst && i > 0 && segHasFood && isFood(i - 1)) {
+      // "garlic 3 cloves": a count of the food's own parts, not a new item.
+      final countsParts =
+          i + 2 == tokens.length && _partWords.contains(tokens[i + 1]);
+      if (!foodFirst && i > 0 && segHasFood && isFood(i - 1) && !countsParts) {
         starts.add(i);
         segHasFood = false;
       }
@@ -630,7 +693,10 @@ List<String> _splitRuns(String part) {
     final hasFood = [for (var i = starts[s]; i < end; i++) isFood(i)]
         .any((f) => f);
     final words = raw.sublist(starts[s], end);
-    if (!hasFood && runs.isNotEmpty) {
+    // A leftover "200 kcal" is its own (unrecognized) part, not an amount
+    // to swallow: "2 eggs 200 kcal" keeps the eggs and shows the calories.
+    final calories = words.any((w) => _kcalWords.contains(w.toLowerCase()));
+    if (!hasFood && runs.isNotEmpty && !calories) {
       runs.last.addAll(words);
     } else {
       runs.add(words);
@@ -767,14 +833,29 @@ String _thousands(String t) => t.replaceAllMapped(_thousandsRe, (m) {
 
 final _tokenEdge = RegExp(r"^[.'\-/]+|[.'\-/]+$");
 
+/// A minus glued to the number that opens a phrase: "-2 eggs".
+final _gluedMinus = RegExp(r'^-\d');
+
 /// Parses one phrase ("5 spoons of cottage cheese 5%"). Returns null when it
 /// holds neither food words nor an amount (e.g. "and", "i had").
-ParsedPhrase? parsePhrase(String phrase) {
-  final original = untranslateHebrew(
+ParsedPhrase? parsePhrase(String phrase, {bool typedHebrew = false}) {
+  var original = untranslateHebrew(
     translateHebrew(phrase).trim().replaceAll(RegExp(r'\s+'), ' '),
   );
+  final normalized = _normalize(phrase);
+  // "-2 eggs" is not "2 eggs". A dash set apart from the number ("- 2 eggs",
+  // "rice - 200g") is a bullet or separator and is dropped as before.
+  if (_gluedMinus.hasMatch(normalized.trimLeft())) {
+    return ParsedPhrase(
+      original: original,
+      quantity: 1,
+      unit: null,
+      foodText: '',
+      quantityGiven: false,
+    );
+  }
   final tokens = [
-    for (final raw in _normalize(phrase).split(RegExp(r'\s+')))
+    for (final raw in normalized.split(RegExp(r'\s+')))
       if (raw.replaceAll(_tokenEdge, '') case final t when t.isNotEmpty) t,
   ];
   // "i had 2 eggs", "about 200g chicken": skip leading filler words ("a" and
@@ -789,6 +870,7 @@ ParsedPhrase? parsePhrase(String phrase) {
 
   double? quantity;
   MeasureUnit? unit;
+  double? kcalAmount;
 
   // "x2" / "2x" anywhere: a count.
   for (var i = 0; i < tokens.length; i++) {
@@ -811,6 +893,7 @@ ParsedPhrase? parsePhrase(String phrase) {
       if (a != null) {
         quantity = _clampQuantity(_numberValue(tokens[0])! * a.quantity);
         unit = a.unit;
+        if (a.kcal) kcalAmount = quantity;
         tokens.removeRange(0, a.end);
         break;
       }
@@ -835,7 +918,23 @@ ParsedPhrase? parsePhrase(String phrase) {
     if (lead != null) {
       quantity = lead.quantity;
       unit = lead.unit;
+      if (lead.kcal) kcalAmount = lead.quantity;
+      final bareUnit = lead.unit != null && _numberValue(tokens[0]) == null;
       tokens.removeRange(0, lead.end);
+      // "bottle water 2": a unit word with no number of its own takes the
+      // count that trails the food.
+      if (bareUnit &&
+          tokens.length >= 2 &&
+          _isDigits(tokens.last) &&
+          !tokens.last.contains(RegExp('[.,]'))) {
+        quantity = _numberValue(tokens.removeLast());
+      } else if (bareUnit &&
+          tokens.length == 1 &&
+          _isDigits(tokens.first) &&
+          !tokens.first.contains(RegExp('[.,]'))) {
+        // "bottle 2": a count and no food. Not understood, shown as typed.
+        tokens.clear();
+      }
     }
   } else if (unit == null) {
     final u = _readUnit(tokens, 0);
@@ -852,14 +951,29 @@ ParsedPhrase? parsePhrase(String phrase) {
       if (!_isDigits(tokens[i]) && !_fraction.hasMatch(tokens[i])) continue;
       final a = _readAmount(tokens, i);
       if (a == null) continue;
-      if (a.unit != null || a.end == tokens.length) {
+      final countsParts =
+          a.unit == null &&
+          a.end + 1 == tokens.length &&
+          _partWords.contains(tokens[a.end]);
+      if (a.unit != null || a.kcal || a.end == tokens.length || countsParts) {
         quantity = a.quantity;
         unit = a.unit;
-        numberAfterFood = a.unit == null;
+        if (a.kcal) kcalAmount = a.quantity;
+        numberAfterFood = a.unit == null && !a.kcal;
         tokens.removeRange(i, a.end);
         break;
       }
     }
+  }
+
+  // "wine bottle", "beer bottle": the bottle after the food is one bottle.
+  if (quantity == null &&
+      unit == null &&
+      tokens.length >= 2 &&
+      _unitWords[tokens.last] == MeasureUnit.bottle) {
+    quantity = 1;
+    unit = MeasureUnit.bottle;
+    tokens.removeLast();
   }
 
   final food = [
@@ -868,9 +982,28 @@ ParsedPhrase? parsePhrase(String phrase) {
   ].join(' ');
 
   if (food.isEmpty && quantity == null && unit == null) return null;
+  // A lone Hebrew unit word ("בקבוק") was translated away before this
+  // phrase got here: show it the way it was typed.
+  if (food.isEmpty &&
+      typedHebrew &&
+      (!original.contains(' ') || unit != null && kcalAmount == null)) {
+    original = untranslateHebrew(original, typedHebrew: true);
+  }
 
   final given = quantity != null;
   var gramsAssumed = false;
+  if (kcalAmount != null) {
+    // Grams come from the food's calories (see DescribeEngine); until then
+    // the number rides in [quantity].
+    return ParsedPhrase(
+      original: original,
+      quantity: kcalAmount,
+      unit: MeasureUnit.gram,
+      foodText: food,
+      quantityGiven: true,
+      kcalAmount: kcalAmount,
+    );
+  }
   if (quantity != null && unit == null) {
     // "rice 150" means grams; "2 eggs" means pieces.
     gramsAssumed = quantity >= 20;
@@ -889,7 +1022,7 @@ ParsedPhrase? parsePhrase(String phrase) {
 
 bool _isDigits(String t) => _number.hasMatch(t);
 
-typedef _Amount = ({double quantity, MeasureUnit? unit, int end});
+typedef _Amount = ({double quantity, MeasureUnit? unit, int end, bool kcal});
 
 /// Reads "[number] [fraction] [x] [unit] [of]" starting at [start]. A bare
 /// unit ("cup of coffee") counts as 1. Returns null when there's no amount.
@@ -921,6 +1054,15 @@ _Amount? _readAmount(List<String> tokens, int start) {
       if (i < tokens.length && tokens[i] == 'x') i++;
     }
   }
+  // "200 kcal chocolate": calories, not a unit.
+  if (q != null &&
+      i < tokens.length &&
+      _kcalWords.contains(tokens[i]) &&
+      _readUnit(tokens, i) == null) {
+    i++;
+    if (i < tokens.length && tokens[i] == 'of') i++;
+    return (quantity: q, unit: null, end: i, kcal: true);
+  }
   final u = _readUnit(tokens, i);
   if (u != null) {
     i = u.$2;
@@ -928,7 +1070,7 @@ _Amount? _readAmount(List<String> tokens, int start) {
   }
   if (q == null) return null;
   if (i < tokens.length && tokens[i] == 'of') i++;
-  return (quantity: q, unit: u?.$1, end: i);
+  return (quantity: q, unit: u?.$1, end: i, kcal: false);
 }
 
 /// The unit at [i] (one or two words) and the index after it.
