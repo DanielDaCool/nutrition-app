@@ -64,6 +64,7 @@ const Map<String, String> _units = {
   'גרמים': 'g',
   'גר': 'g',
   'גרמ': 'g',
+  'ג': 'g',
   'יח': 'piece',
   'קג': 'kg',
   'קילו': 'kg',
@@ -100,6 +101,14 @@ const Map<String, String> _units = {
   'פחיות': 'cans',
   'קופסאות': 'cans',
   'סקופ': 'scoop',
+  'שקית': 'serving',
+  'שקיות': 'servings',
+  'חבילה': 'serving',
+  'חבילות': 'servings',
+  'חבילת': 'serving',
+  'אריזה': 'serving',
+  'אריזות': 'servings',
+  'אריזת': 'serving',
 };
 
 final Set<String> _unitTokens = _units.values.toSet();
@@ -135,6 +144,9 @@ const Map<String, String> _separators = {
   'פלוס': 'plus',
   'ופלוס': 'plus',
   'ארוחת': ',',
+  'או': 'or',
+  'בלי': 'without',
+  'ללא': 'without',
 };
 
 final Map<String, String> _function = {
@@ -169,6 +181,47 @@ const _carriers = {
   'טוסט',
 };
 
+/// Words after a ב that describe how the food is made or served, not a
+/// second food: "עוף ברוטב", "ביצה בעין", "פירה בחמאה" stay one item.
+const _modifierAfterB = {
+  'רוטב',
+  'שמנת',
+  'פירות',
+  'עין',
+  'שמן',
+  'מים',
+  'תבלינים',
+  'ציפוי',
+  'גריל',
+  'תנור',
+  'סיר',
+  'צלי',
+  'אפייה',
+};
+
+/// Foods that are a real second item when they follow "X ב" ("אורז בעדשים").
+/// Other foods after a ב split only when the first food is a bread ("לחם
+/// בחמאה"): when ambiguous one item beats an invented extra row.
+const _sideAfterB = {
+  'עדשים',
+  'אפונה',
+  'שעועית',
+  'אורז',
+  'פסטה',
+  'קוסקוס',
+  'חומוס',
+  'טחינה',
+};
+
+/// Whether a ב-prefixed word after a food is a second food.
+bool _splitsAfterB(String rest, bool isFood, List<String> out) {
+  if (_modifierAfterB.contains(rest)) return false;
+  if (_carriers.contains(rest)) return true;
+  if (!isFood) return false;
+  if (out.isNotEmpty && _carriers.contains(out.last)) return true;
+  return _sideAfterB.contains(rest);
+}
+
 // ---------------------------------------------------------------- pre-pass
 
 // Bidi marks and zero-width characters, which the text may carry from an RTL
@@ -189,6 +242,7 @@ final _betweenQuotes = RegExp(
 final _trailingGeresh = RegExp(
   '(?<=[$_letters])[\'\u05F3\u2019](?=\\s|\$|[,.;!?])',
 );
+final _rangeTo = RegExp('(\\d)\\s+עד\\s+(?=\\d)');
 final _percentWord = RegExp('(\\d)\\s*\u05D0\u05D7\u05D5\u05D6');
 final _andBeforeDigit = RegExp('(?<![$_letters])\u05D5-?(?=\\d)');
 final _prefixBeforeDigit = RegExp('(?<![$_letters\\d])[בלמשכה]-?(?=\\d)');
@@ -206,7 +260,7 @@ final _trailingPunct = RegExp(r'^(.*?)([,;.!?]+)$');
 // Abbreviations that end in a geresh ("כפ׳", "פרוס'", "יח׳"): spelled out
 // before the geresh is dropped.
 final _abbreviations = <(RegExp, String)>[
-  (RegExp('(?<=\\d)\\s*כ[\'׳’](?=\\s)'), ' כף'),
+  (RegExp('(?<=\\d)\\s*כ[\'׳’](?=\\s|\$|[,.;!?])'), ' כף'),
   (RegExp('(?<![$_letters])כפ[\'׳’]'), 'כף'),
   (RegExp('(?<![$_letters])פרוס[\'׳’]'), 'פרוסה'),
 ];
@@ -228,6 +282,7 @@ String _preClean(String text) {
       .replaceAll(_trailingGeresh, '')
       .replaceAll(RegExp(r'[()\[\]{}":]'), ' ')
       .replaceAllMapped(_gluedComma, (m) => ' ${m[0]} ')
+      .replaceAllMapped(_rangeTo, (m) => '${m[1]} to ')
       .replaceAllMapped(_percentWord, (m) => '${m[1]}%')
       .replaceAll(_andBeforeDigit, ' and ')
       .replaceAll(_prefixBeforeDigit, ' ')
@@ -235,8 +290,47 @@ String _preClean(String text) {
       .replaceAll(_digitThenLetter, ' ')
       .replaceAll(_letterThenDigit, ' ')
       .replaceAll(_mealWord, ' , ');
-  return t;
+  return _splitNumberWords(t);
 }
+
+/// "אחד-עשר" / "שתים־עשרה" / "שלושהעשר" (a hyphen or nothing between the
+/// parts of a number) become separate words, which the number folding
+/// reads: "אחד עשר" -> 11.
+String _splitNumberWords(String t) {
+  bool isNumberWord(String w) {
+    final bare = w.startsWith('ו') ? w.substring(1) : w;
+    return _isNumberWord(w) || _isNumberWord(bare);
+  }
+
+  return t
+      .replaceAllMapped(RegExp('[$_letters]+(?:-[$_letters]+)+'), (m) {
+        final parts = m[0]!.split('-');
+        return parts.every(isNumberWord) ? parts.join(' ') : m[0]!;
+      })
+      .replaceAllMapped(_gluedTeen, (m) => '${m[1]} ${m[2]}');
+}
+
+bool _isNumberWord(String w) =>
+    _digitWords.containsKey(w) ||
+    _tensWords.containsKey(w) ||
+    _constructDigits.containsKey(w) ||
+    const {
+      'עשר',
+      'עשרה',
+      'מאה',
+      'מאות',
+      'מאתיים',
+      'אלף',
+      'אלפים',
+      'אלפיים',
+    }.contains(w);
+
+// A digit word and "עשר/עשרה" written as one word: "שלושהעשר", "אחתעשרה".
+final _gluedTeen = RegExp(
+  '(?<![$_letters])(אחד|אחת|שני|שתי|שניים|שנים|שתים|שתיים|שלוש|שלושה|ארבע|'
+  'ארבעה|חמש|חמישה|שש|שישה|שבע|שבעה|שמונה|תשע|תשעה)(עשרה|עשר)'
+  '(?![$_letters])',
+);
 
 // -------------------------------------------------------------- translation
 
@@ -244,9 +338,40 @@ String _preClean(String text) {
 /// ופרוסת לחם" -> "2 ביצים and slice לחם"). Text without Hebrew is returned
 /// unchanged, and translating twice gives the same result as once.
 String translateHebrew(String text) {
+  text = normalizeDigits(text);
   if (!hasHebrew(text)) return text.replaceAll(_invisible, '');
+  // No Hebrew word is this long; a paste of one repeated letter would
+  // otherwise cost a full comparison per letter.
+  text = text.replaceAllMapped(
+    RegExp(r'\S{41,}'),
+    (m) => hasHebrew(m[0]!) ? m[0]!.substring(0, 40) : m[0]!,
+  );
   return [for (final line in _preClean(text).split('\n')) _line(line)]
       .join('\n');
+}
+
+final _nonAsciiDigit = RegExp('[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]');
+
+/// Arabic-Indic (٣), Persian (۳) and full-width (３) digits as ASCII digits,
+/// and the Arabic decimal and thousands marks as "." and ",".
+String normalizeDigits(String text) {
+  if (!_nonAsciiDigit.hasMatch(text) &&
+      !text.contains('\u066B') &&
+      !text.contains('\u066C')) {
+    return text;
+  }
+  return text
+      .replaceAll('\u066B', '.')
+      .replaceAll('\u066C', ',')
+      .replaceAllMapped(_nonAsciiDigit, (m) {
+        final c = m[0]!.codeUnitAt(0);
+        final base = c >= 0xFF10
+            ? 0xFF10
+            : c >= 0x06F0
+            ? 0x06F0
+            : 0x0660;
+        return '${c - base}';
+      });
 }
 
 String _line(String line) {
@@ -267,21 +392,68 @@ String _line(String line) {
     entries.add((stem, punct));
   }
   final out = <String>[];
+  final carrierWith = <int>[];
   for (final (stem, punct) in _foldNumbers(entries)) {
     if (!hasHebrew(stem)) {
       out.add(stem);
     } else {
+      final before = out.length;
       _word(stem, out);
+      // A "with" that came from a ב prefix ("בחמאה"), not from "עם".
+      if (out.length > before && out[before] == 'with' && stem != 'עם') {
+        carrierWith.add(before);
+      }
     }
     for (final p in punct.split('')) {
       out.add(p);
     }
+  }
+  for (final at in carrierWith) {
+    _moveAmountBeforeCarrier(out, at);
   }
   _proteinPowder(out);
   _foldHalves(out);
   _shareFood(out);
   return out.join(' ');
 }
+
+/// "לחם בחמאה 2 פרוסות" is "לחם with חמאה 2 slices": the amount at the end
+/// belongs to the first food, so it moves in front of the "with" at [at]
+/// ("לחם 2 slices with חמאה"). Left alone when the first food already has
+/// an amount or the second is only an amount.
+void _moveAmountBeforeCarrier(List<String> t, int at) {
+  var end = at + 1;
+  while (end < t.length && !_isBoundary(t[end])) {
+    end++;
+  }
+  var start = at;
+  while (start > 0 && !_isBoundary(t[start - 1])) {
+    start--;
+  }
+  if (t.sublist(start, at).any(_hasNumber)) return;
+  // "גבינה בלחם 2 פרוסות", "בשר בפיתה 2": a bare count or a count unit at
+  // the end belongs to the carrier; only a weight or volume ("עוף בפיתה
+  // 200 גרם") belongs to the first food.
+  if (at + 1 < t.length &&
+      _carriers.contains(t[at + 1]) &&
+      end > at + 2 &&
+      !_measureUnits.contains(t[end - 1])) {
+    return;
+  }
+  // number + optional unit at the end of the second segment
+  var j = end;
+  if (j > at + 1 && _unitTokens.contains(t[j - 1])) j--;
+  if (j <= at + 1 || !_isNumber(t[j - 1])) return;
+  j--;
+  if (j <= at + 1) return;
+  final amount = t.sublist(j, end);
+  t.removeRange(j, end);
+  t.insertAll(at, amount);
+}
+
+const _measureUnits = {'g', 'kg', 'ml', 'l'};
+
+bool _isNumber(String s) => RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(s);
 
 /// "11 and 12 ביצים" (from two glued number words): the food belongs to both
 /// numbers, so "11 ביצים and 12 ביצים". Only when the first number stands
@@ -340,9 +512,10 @@ void _word(String stem, List<String> out) {
         isFood ||
         (prefix == 'ו' && hebrewKnownWords.contains(rest))) {
       if (prefix.startsWith('ו')) out.add('and');
-      // "שניצל בפיתה": the food in a carrier is two items.
+      // "שניצל בפיתה", "פיתה בחומוס": the food in or on another food is two
+      // items, not one phrase with a dropped ב.
       if (prefix == 'ב' &&
-          _carriers.contains(rest) &&
+          _splitsAfterB(rest, isFood && !isFunction, out) &&
           out.isNotEmpty &&
           hasHebrew(out.last) &&
           isKnownHebrewWord(out.last)) {
@@ -497,6 +670,17 @@ List<(String, String)> _foldNumbers(List<(String, String)> entries) {
       return end;
     }
 
+    // "2 אלף" -> 2000.
+    if (i + 1 < entries.length &&
+        entries[i].$2.isEmpty &&
+        _isDigits(stems[i]) &&
+        stems[i].length <= 6 &&
+        (stems[i + 1] == 'אלף' || stems[i + 1] == 'אלפים')) {
+      out.add(('${int.parse(stems[i]) * 1000}', entries[i + 1].$2));
+      i += 2;
+      continue;
+    }
+
     final fr = _readFraction(stems, i);
     if (fr != null && entries[i].$2.isEmpty) {
       out.add((fr.text, entries[i + 1].$2));
@@ -623,6 +807,9 @@ int hebrewEditDistance(String a, String b, int limit) {
 /// (לימון, שוקו, שוקולד) is never "corrected" into another.
 bool isHebrewTypoOf(String said, String word) {
   if (said == word || said.length < 4 || word.length < 4) return false;
+  // Too far apart in length to be within two edits (and keeps a very long
+  // word from costing a full comparison against every food word).
+  if ((said.length - word.length).abs() > 2) return false;
   if (!RegExp('^[$_letters]+\$').hasMatch(said)) return false;
   if (isKnownHebrewWord(said)) return false;
   final d = hebrewEditDistance(said, word, 2);
@@ -716,6 +903,8 @@ const Map<String, String> _back = {
   'few': 'כמה',
   'with': 'עם',
   'plus': 'פלוס',
+  'or': 'או',
+  'without': 'בלי',
 };
 
 const Map<String, String> _backPlural = {

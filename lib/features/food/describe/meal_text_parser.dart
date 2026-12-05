@@ -65,6 +65,7 @@ class ParsedPhrase {
     required this.quantityGiven,
     this.numberAfterFood = false,
     this.gramsAssumed = false,
+    this.isAlternative = false,
   });
 
   /// The phrase as typed, lowercased and tidied ("200g" -> "200 g"), without
@@ -91,6 +92,30 @@ class ParsedPhrase {
   /// [unit] is grams only because a bare number was 20 or more ("25
   /// almonds"); a count may fit better for foods with a piece weight.
   final bool gramsAssumed;
+
+  /// The phrase sat next to an "or" ("rice or chicken"): the user probably
+  /// ate one of them, so the item needs a look.
+  final bool isAlternative;
+
+  /// The same phrase with no food words: shown as not understood.
+  ParsedPhrase withoutFood() => ParsedPhrase(
+    original: original,
+    quantity: quantity,
+    unit: unit,
+    foodText: '',
+    quantityGiven: quantityGiven,
+  );
+
+  ParsedPhrase asAlternative() => ParsedPhrase(
+    original: original,
+    quantity: quantity,
+    unit: unit,
+    foodText: foodText,
+    quantityGiven: quantityGiven,
+    numberAfterFood: numberAfterFood,
+    gramsAssumed: gramsAssumed,
+    isAlternative: true,
+  );
 
   @override
   String toString() =>
@@ -179,6 +204,20 @@ const Map<String, MeasureUnit> _unitWords = {
   'portions': MeasureUnit.serving,
 };
 
+/// Pack words: said as an amount ("1 bag of bamba") they are a serving, but
+/// a label serving named "handy pack" is not one, so [unitFromWord] doesn't
+/// know them.
+const Map<String, MeasureUnit> _packWords = {
+  'bag': MeasureUnit.serving,
+  'bags': MeasureUnit.serving,
+  'pack': MeasureUnit.serving,
+  'packs': MeasureUnit.serving,
+  'packet': MeasureUnit.serving,
+  'packets': MeasureUnit.serving,
+  'package': MeasureUnit.serving,
+  'packages': MeasureUnit.serving,
+};
+
 /// Two-word units: "big spoon", "small spoon", "table spoon".
 const Map<String, MeasureUnit> _twoWordUnits = {
   'big spoon': MeasureUnit.tablespoon,
@@ -217,8 +256,25 @@ const Map<String, double> _numberWords = {
   'ten': 10,
   'eleven': 11,
   'twelve': 12,
+  'thirteen': 13,
+  'fourteen': 14,
+  'fifteen': 15,
+  'sixteen': 16,
+  'seventeen': 17,
+  'eighteen': 18,
+  'nineteen': 19,
+  'twenty': 20,
+  'thirty': 30,
+  'forty': 40,
+  'fifty': 50,
+  'sixty': 60,
+  'seventy': 70,
+  'eighty': 80,
+  'ninety': 90,
+  'hundred': 100,
   'dozen': 12,
   'half': 0.5,
+  'third': 1 / 3,
   'quarter': 0.25,
   'couple': 2,
   'few': 3,
@@ -227,18 +283,64 @@ const Map<String, double> _numberWords = {
 final _number = RegExp(r'^\d+(?:[.,]\d+)?$');
 final _fraction = RegExp(r'^(\d+)/(\d+)$');
 
+/// No amount is read as bigger than this: a typo like "99999999999" or a
+/// 400-digit paste stays a number a screen can show, and the item gets a
+/// "check this" hint from its calories.
+const double maxQuantity = 1000000;
+
+double _clampQuantity(double v) =>
+    v.isNaN ? 1 : (v > maxQuantity ? maxQuantity : v);
+
 /// The value of a number token ("2", "1.5", "1,5", "1/2", "two"), or null.
 double? _numberValue(String token) {
   if (_number.hasMatch(token)) {
-    return double.tryParse(token.replaceAll(',', '.'));
+    final v = double.tryParse(token.replaceAll(',', '.'));
+    return v == null ? null : _clampQuantity(v);
   }
   final f = _fraction.firstMatch(token);
   if (f != null) {
-    final d = int.parse(f.group(2)!);
-    return d == 0 ? null : int.parse(f.group(1)!) / d;
+    final n = double.tryParse(f.group(1)!);
+    final d = double.tryParse(f.group(2)!);
+    if (n == null || d == null || d == 0) return null;
+    return _clampQuantity(n / d);
   }
   return _numberWords[token];
 }
+
+/// Words that describe a food's state, and may follow its amount: "pasta
+/// 200g cooked".
+const _foodModifiers = {
+  'cooked',
+  'raw',
+  'boiled',
+  'grilled',
+  'fried',
+  'baked',
+  'roasted',
+  'steamed',
+  'dry',
+  'dried',
+  'uncooked',
+  'fresh',
+  'frozen',
+  'drained',
+  'מבושל',
+  'מבושלת',
+  'מבושלים',
+  'נא',
+  'מטוגן',
+  'מטוגנת',
+  'צלוי',
+  'צלויה',
+  'אפוי',
+  'אפויה',
+  'יבש',
+  'יבשה',
+  'טרי',
+  'טרייה',
+  'קפוא',
+  'קפואה',
+};
 
 /// Words dropped from the food text.
 const _fillers = {
@@ -299,11 +401,23 @@ MealTextParse parseMealText(
   String text, {
   Iterable<String> keepTogether = const [],
 }) {
-  var t = _normalize(text);
+  var t = _normalize(text).replaceAll(RegExp(r'[ \t]+'), ' ');
 
   // The meal comes from where the user tapped, so "for breakfast" is just
   // dropped rather than read as a food.
   t = t.replaceAll(_mealWords, ' , ');
+
+  // "with no sugar" is "without sugar"; "fat free yogurt" is "0% yogurt".
+  t = t
+      .replaceAll(RegExp(r'\bwith\s+(?:no|without)\b'), ' without ')
+      .replaceAll(
+        RegExp(r'\b(?:fat[\s-]?free|non[\s-]?fat|zero[\s-]?fat)\b'),
+        ' 0% ',
+      )
+      .replaceAllMapped(
+        RegExp(r'\b(no|without)-([a-z]+)(?:-([a-z]+))?\b'),
+        (m) => '${m[1]} ${m[2]}${m[3] == null ? '' : ' ${m[3]}'}',
+      );
 
   // Protect "coffee with milk" and similar names from the separators.
   for (final raw in keepTogether) {
@@ -318,14 +432,115 @@ MealTextParse parseMealText(
   }
 
   final phrases = <ParsedPhrase>[];
-  for (final part in t.split(_separators)) {
-    for (final run in _splitRuns(part)) {
-      final p = parsePhrase(run.replaceAll('_', ' '));
-      if (p != null) phrases.add(p);
+  // "rice or chicken": both are parsed, and the two next to the "or" are
+  // flagged, because the user probably ate only one.
+  final groups = t.split(_orWord);
+  for (var g = 0; g < groups.length; g++) {
+    final group = <ParsedPhrase>[];
+    for (final raw in groups[g].split(_separators)) {
+      // "coffee without sugar", "no salt": the negated words are not eaten.
+      final negated = _dropNegated(raw);
+      var any = false;
+      for (final run in _splitRuns(negated.kept)) {
+        final p = parsePhrase(run.replaceAll('_', ' '));
+        if (p != null) {
+          group.add(p);
+          any = true;
+        }
+      }
+      // Nothing left but the negated words ("בלי בצל"): show the phrase as
+      // not understood rather than losing it.
+      if (!any && negated.dropped) {
+        final p = parsePhrase(raw.replaceAll('_', ' '));
+        if (p != null) group.add(p.withoutFood());
+      }
     }
+    if (groups.length > 1 && group.isNotEmpty) {
+      if (g > 0) group[0] = group.first.asAlternative();
+      if (g < groups.length - 1) {
+        group[group.length - 1] = group.last.asAlternative();
+      }
+    }
+    phrases.addAll(group);
   }
   return MealTextParse(phrases: phrases);
 }
+
+final _orWord = RegExp(r'\bor\b');
+
+/// Removes what a "without"/"no" clause negates from [part]: "coffee
+/// without sugar 2 cups" keeps "coffee 2 cups", so an amount after the
+/// negated words still belongs to the food before them. A part that starts
+/// with the negation ("no sugar added yogurt", "without salt 2 eggs") drops
+/// just the negated word and keeps the food that follows. A negated "fat"
+/// leaves "0%" behind ("yogurt without fat" -> "yogurt 0%"). [dropped] is
+/// true when anything was removed.
+({String kept, bool dropped}) _dropNegated(String part) {
+  final toks = [
+    for (final w in part.trim().split(RegExp(r'\s+')))
+      if (w.isNotEmpty) w,
+  ];
+  String edge(int i) => toks[i].replaceAll(_tokenEdge, '');
+  bool neg(int i) => edge(i) == 'without' || edge(i) == 'no';
+  if (!toks.indexed.any((e) => neg(e.$1))) return (kept: part, dropped: false);
+
+  bool isAmountStart(int i) {
+    final t = edge(i);
+    return _numberValue(t) != null || t == 'x';
+  }
+
+  bool hasFood(List<String> words) => words.any((w) {
+    final t = w.replaceAll(_tokenEdge, '');
+    return t.isNotEmpty &&
+        _numberValue(t) == null &&
+        !_fillers.contains(t) &&
+        t != 'x' &&
+        !_unitWords.containsKey(t);
+  });
+
+  final kept = <String>[];
+  var i = 0;
+  while (i < toks.length) {
+    if (!neg(i)) {
+      kept.add(toks[i++]);
+      continue;
+    }
+    final clauseStart = ++i;
+    if (!hasFood(kept)) {
+      // Leading: "no sugar added yogurt": the negated word is one noun
+      // (with "added" around it), and the food follows.
+      if (i < toks.length && isAmountStart(i)) {
+        i = toks.length; // "without 2 eggs": all of it is negated
+      } else {
+        if (i < toks.length && edge(i) == 'added') i++;
+        if (i < toks.length && !neg(i)) i++;
+        if (i < toks.length && edge(i) == 'added') i++;
+      }
+    } else {
+      // After a food: the negated words run to the next amount or negation.
+      while (i < toks.length && !isAmountStart(i) && !neg(i)) {
+        i++;
+      }
+    }
+    if (toks
+        .sublist(clauseStart, i)
+        .any((w) => const {'fat', 'שומן'}.contains(w))) {
+      kept.add('0%');
+    }
+  }
+  return (kept: kept.join(' '), dropped: true);
+}
+
+const _cannedFoods = {
+  'tuna',
+  'sardine',
+  'sardines',
+  'salmon',
+  'anchovy',
+  'anchovies',
+  'mackerel',
+  'herring',
+};
 
 /// Splits a part with several foods and no separator between them: "2
 /// bananas 1 apple" before the "1", "eggs 3 toast 2" before "toast". Written
@@ -362,6 +577,27 @@ List<String> _splitRuns(String part) {
       isFood(0) &&
       lastNum > 0 &&
       _readAmount(tokens, lastNum)?.end == tokens.length;
+
+  // "pasta 200g cooked": only a cooking word after the amount, so it
+  // belongs to the food and isn't a new item.
+  if (!foodFirst && isFood(0) && lastNum > 0) {
+    final a = _readAmount(tokens, lastNum);
+    if (a != null &&
+        a.unit != null &&
+        a.end < tokens.length &&
+        tokens.sublist(a.end).every(_foodModifiers.contains)) {
+      return [part];
+    }
+    // "pasta 200g in oil": the food and the oil are two items, unless the
+    // food comes in it ("tuna 100g in oil").
+    if (a != null &&
+        a.unit != null &&
+        a.end + 1 < tokens.length &&
+        tokens[a.end] == 'in') {
+      if (_cannedFoods.contains(tokens[lastNum - 1])) return [part];
+      return [raw.sublist(0, a.end).join(' '), raw.sublist(a.end).join(' ')];
+    }
+  }
 
   final starts = <int>[0];
   var segHasFood = false;
@@ -403,6 +639,12 @@ List<String> _splitRuns(String part) {
   return [for (final r in runs) r.join(' ')];
 }
 
+// Emoji, dingbats and the ellipsis: noise that would stick to a word.
+final _symbols = RegExp(
+  '[!?"()\\[\\]{}:\u2026\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F]',
+  unicode: true,
+);
+
 /// Lowercases and rewrites the forms the tokenizer doesn't handle: unicode
 /// fractions, "5 %", "and a half", "200g", "x2".
 String _normalize(String text) {
@@ -421,7 +663,58 @@ String _normalize(String text) {
     });
   });
   t = t
-      .replaceAll(RegExp(r'[!?"()\[\]{}:]'), ' ')
+      .replaceAll(_symbols, ' ')
+      .replaceAll(RegExp('[\u2013\u2014\u2212]'), '-')
+      // "w/ milk", "w/o sugar", "chicken/rice": a slash that isn't a fraction
+      .replaceAllMapped(RegExp(r'(\d)\s+/\s+(\d)'), (m) => '${m[1]}/${m[2]}')
+      .replaceAll(RegExp(r'\bw/o\b'), ' without ')
+      .replaceAll(RegExp(r'\bw/(?=\s|[a-z])'), ' with ')
+      .replaceAll(RegExp(r'(?<!\d)/|/(?!\d)'), ' , ')
+      // "200gchicken": a weight or volume glued to the food
+      .replaceAllMapped(
+        RegExp(r'\b(\d+(?:[.,]\d+)?)(kg|ml|g)([a-z]{3,})\b'),
+        (m) => _unitWords.containsKey('${m[2]}${m[3]}')
+            ? m[0]!
+            : '${m[1]} ${m[2]} ${m[3]}',
+      )
+      // "1-2 eggs", "2 to 3 eggs": the middle
+      .replaceAllMapped(
+        RegExp(
+          r'(?<![\d.,/-])(\d+(?:[.,]\d+)?)\s*(?:-|\bto\b)\s*(\d+(?:[.,]\d+)?)(?![\d/])',
+        ),
+        (m) {
+          final a = double.parse(m[1]!.replaceAll(',', '.'));
+          final b = double.parse(m[2]!.replaceAll(',', '.'));
+          return '${(a + b) / 2}';
+        },
+      )
+      // list bullets, and "3 * 100g" as a times sign
+      .replaceAllMapped(RegExp(r'(?<=\d)\s*\*\s*(?=\d)'), (_) => ' x ')
+      .replaceAll(RegExp('[*\u2022\u00b7\u25cf\u25aa\u25e6\u2023]'), ' ')
+      // "1/0": no amount
+      .replaceAll(RegExp(r'(?<![\d/])\d+/0+(?![\d/])'), ' ')
+      // ".5 cup" is 0.5
+      .replaceAllMapped(RegExp(r'(?<![\w.,])\.(?=\d)'), (_) => '0.')
+      // "2 or 3 eggs": the later number
+      .replaceAll(RegExp(r'\b\d+(?:[.,]\d+)?\s+or\s+(?=\d)'), '')
+      .replaceAllMapped(
+        RegExp(
+          r'\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[\s-]+'
+          r'(one|two|three|four|five|six|seven|eight|nine)\b',
+        ),
+        (m) => '${(_numberWords[m[1]]! + _numberWords[m[2]]!).round()}',
+      )
+      .replaceAllMapped(
+        RegExp(r'\b(one|two|three|four|five|six|seven|eight|nine)\s+hundred\b'),
+        (m) => '${(_numberWords[m[1]]! * 100).round()}',
+      )
+      .replaceAllMapped(RegExp(r'\b(one|two|three)\s+(quarters?|thirds?)\b'), (
+        m,
+      ) {
+        final n = _numberWords[m[1]]!.round();
+        final d = m[2]!.startsWith('q') ? 4 : 3;
+        return n >= d ? '1' : '$n/$d';
+      })
       .replaceAllMapped(RegExp(r'(\d)\s*(?:%|percent\b)'), (m) => '${m[1]}% ')
       .replaceAllMapped(
         RegExp(
@@ -437,14 +730,40 @@ String _normalize(String text) {
         (_) => ' ',
       )
       .replaceAllMapped(RegExp(r'\ba\s+(?:little|lot\s+of)\b'), (_) => ' ')
-      .replaceAllMapped(RegExp(r'\ba\s+(couple|few|dozen|quarter)\b'), (m) {
-        return m[1]!;
-      })
+      .replaceAllMapped(
+        RegExp(r'\ba\s+(couple|few|dozen|quarter|third|hundred)\b'),
+        (m) {
+          return m[1]!;
+        },
+      )
       // "200g" -> "200 g", "2x" -> "2 x"; keeps "5%" and "1.5" whole.
       .replaceAllMapped(RegExp(r'(\d)([a-z])'), (m) => '${m[1]} ${m[2]}')
       .replaceAllMapped(RegExp(r'(?<![a-z])x(?=\d)'), (_) => 'x ');
-  return t;
+  return _thousands(t);
 }
+
+// "1,000", "12.500", "1.000.000" (not "0,250"), with the word after it.
+final _thousandsRe = RegExp(
+  r'(?<![\d.,])([1-9]\d{0,2}(?:[.,]\d{3})+)(?![\d]|[.,]\d)(\s*[a-z]+)?',
+);
+
+/// Reads "1,000" / "1.000" / "1,000,000" as a thousands separator. A lone
+/// separator before exactly three digits is ambiguous with a decimal ("2.500
+/// kg"), so it only counts as thousands where that value is plausible: in
+/// grams or ml, or with no unit, or before a food word ("1,000 g rice",
+/// "1.000 ml milk"). Before any other unit it stays a decimal ("2.500 kg",
+/// "1,250 l", "1.250 cups"). "1,5", "1.5" and "0,250" are always decimals.
+String _thousands(String t) => t.replaceAllMapped(_thousandsRe, (m) {
+  final number = m[1]!;
+  final word = m[2];
+  final separators = RegExp(r'[.,]').allMatches(number).length;
+  if (separators == 1 && word != null) {
+    final unit = _unitWords[word.trim()];
+    final measured = unit == MeasureUnit.gram || unit == MeasureUnit.milliliter;
+    if (unit != null && !measured) return m[0]!.replaceFirst(',', '.');
+  }
+  return '${number.replaceAll(RegExp(r'[.,]'), '')}${word ?? ''}';
+});
 
 final _tokenEdge = RegExp(r"^[.'\-/]+|[.'\-/]+$");
 
@@ -474,6 +793,28 @@ ParsedPhrase? parsePhrase(String phrase) {
   // "x2" / "2x" anywhere: a count.
   for (var i = 0; i < tokens.length; i++) {
     if (tokens[i] != 'x') continue;
+    // "100 g x 3 chicken": an amount with a unit, times a count.
+    final lead = _readAmount(tokens, 0);
+    if (lead != null &&
+        lead.unit != null &&
+        lead.end == i &&
+        i + 1 < tokens.length &&
+        _isDigits(tokens[i + 1])) {
+      quantity = _clampQuantity(lead.quantity * _numberValue(tokens[i + 1])!);
+      unit = lead.unit;
+      tokens.removeRange(0, i + 2);
+      break;
+    }
+    // "3 x 100 g chicken": a count times an amount.
+    if (i == 1 && _isDigits(tokens[0]) && !tokens[0].contains(RegExp('[.,]'))) {
+      final a = _readAmount(tokens, 2);
+      if (a != null) {
+        quantity = _clampQuantity(_numberValue(tokens[0])! * a.quantity);
+        unit = a.unit;
+        tokens.removeRange(0, a.end);
+        break;
+      }
+    }
     final after = i + 1 < tokens.length ? _numberValue(tokens[i + 1]) : null;
     final before = i > 0 ? _numberValue(tokens[i - 1]) : null;
     if (after != null && _isDigits(tokens[i + 1])) {
@@ -496,7 +837,7 @@ ParsedPhrase? parsePhrase(String phrase) {
       unit = lead.unit;
       tokens.removeRange(0, lead.end);
     }
-  } else {
+  } else if (unit == null) {
     final u = _readUnit(tokens, 0);
     if (u != null) {
       unit = u.$1;
@@ -597,7 +938,7 @@ _Amount? _readAmount(List<String> tokens, int start) {
     final two = _twoWordUnits['${tokens[i]} ${tokens[i + 1]}'];
     if (two != null) return (two, i + 2);
   }
-  final one = _unitWords[tokens[i]];
+  final one = _unitWords[tokens[i]] ?? _packWords[tokens[i]];
   return one == null ? null : (one, i + 1);
 }
 

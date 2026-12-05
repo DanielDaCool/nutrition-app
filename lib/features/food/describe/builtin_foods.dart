@@ -1253,6 +1253,34 @@ const List<BuiltinFood> builtinFoods = [
     servingName: 'can',
     servingGrams: 330,
   ),
+  BuiltinFood(
+    'water',
+    'Water',
+    0,
+    0,
+    0,
+    0,
+    aliases: [
+      'water',
+      'sparkling water',
+      'mineral water',
+      'soda water',
+      'seltzer',
+    ],
+    servingName: 'glass',
+    servingGrams: 240,
+  ),
+  BuiltinFood(
+    'tea',
+    'Tea, unsweetened',
+    1,
+    0,
+    0,
+    0.2,
+    aliases: ['tea', 'black tea', 'green tea', 'herbal tea', 'iced tea'],
+    servingName: 'cup',
+    servingGrams: 240,
+  ),
 ];
 
 final Map<String, BuiltinFood> _byKey = {

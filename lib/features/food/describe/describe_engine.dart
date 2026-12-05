@@ -52,12 +52,17 @@ class ParsedItem {
   String? get gramsExplanation => estimate?.explanation;
 
   /// Worth a second look: no confident food, a guessed weight, or an amount
-  /// big enough that it's probably misread ("10 bamba" as ten bags).
+  /// big enough that it's probably misread ("10 bamba" as ten bags), an
+  /// amount of zero, one side of an "or", or a food with no amount that came
+  /// out as a few grams ("almonds" as one nut).
   bool get needsLook =>
       match == null ||
       !match!.isConfident ||
       estimate?.confidence == WeightConfidence.guess ||
-      (macros?.kcal ?? 0) > suspiciousKcal;
+      (macros?.kcal ?? 0) > suspiciousKcal ||
+      phrase.isAlternative ||
+      (phrase.quantityGiven && phrase.quantity <= 0) ||
+      (!phrase.quantityGiven && (grams ?? double.infinity) < 10);
 
   /// One item above this many kcal gets a "check this" hint.
   static const suspiciousKcal = 1000.0;
@@ -119,10 +124,31 @@ class DescribeEngine {
     final percent = _asPercent(p);
     if (percent != null) return _item(key, percent);
 
-    final matches = matcher.rank(
+    var matches = matcher.rank(
       p.foodText,
       learnedKey: memory.foodFor(p.foodText),
     );
+    // "fat free milk" -> "0% milk": with no 0% food to pick, match the plain
+    // food but flag it, rather than picking something unrelated.
+    if (_zeroPct.hasMatch(p.foodText) &&
+        !(matches.isNotEmpty && _mentions0(matches.first.candidate))) {
+      final plain = p.foodText.replaceAll(_zeroPct, ' ').trim();
+      if (plain.isNotEmpty) {
+        return _item(
+          key,
+          ParsedPhrase(
+            original: p.original,
+            quantity: p.quantity,
+            unit: p.unit,
+            foodText: plain,
+            quantityGiven: p.quantityGiven,
+            numberAfterFood: p.numberAfterFood,
+            gramsAssumed: p.gramsAssumed,
+            isAlternative: true,
+          ),
+        );
+      }
+    }
     final top = matches.isEmpty ? null : matches.first;
     final match = top != null && top.score >= FoodMatcher.acceptScore
         ? top
@@ -137,6 +163,11 @@ class DescribeEngine {
       countedAsPieces: est != null && est.unit != p.unit,
     );
   }
+
+  static bool _mentions0(FoodCandidate c) =>
+      [c.name, ...c.aliases].any(_zeroPct.hasMatch);
+
+  static final _zeroPct = RegExp(r'(?<![\d.,])0%');
 
   /// "cottage 3" / "milk 1": a bare number after the food is its fat % when
   /// a food with that % exists, e.g. "Cottage cheese 3%".

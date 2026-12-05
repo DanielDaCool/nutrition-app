@@ -455,4 +455,198 @@ void main() {
       );
     });
   });
+
+  group('meal parsing sweep (Hebrew)', () {
+    test('thousands separators', () {
+      const grams = {
+        '1,000 גרם אורז': 1000.0,
+        '1.000 גרם אורז': 1000.0,
+        '1,000גרם אורז': 1000.0,
+        '1,000 מל חלב': 1000.0,
+        '2.500 ק״ג אורז': 2500.0,
+        '1,5 ק״ג אורז': 1500.0,
+        '0,250 ק״ג אורז': 250.0,
+      };
+      grams.forEach((text, g) {
+        expect(_items(text).single.grams, closeTo(g, 1e-6), reason: text);
+      });
+    });
+
+    test('hyphenated and glued teens', () {
+      const counts = {
+        'אחד-עשר ביצים': 11.0,
+        'שתים־עשרה ביצים': 12.0,
+        'שלושהעשר ביצים': 13.0,
+        'אחתעשרה ביצים': 11.0,
+        'אחד עשר ביצים': 11.0,
+      };
+      counts.forEach((text, n) {
+        final r = _items(text).single;
+        expect(r.quantity, n, reason: text);
+        expect(_key(r), 'egg', reason: text);
+      });
+    });
+
+    test('N אלף', () {
+      expect(_items('2 אלף גרם אורז').single.grams, 2000);
+      expect(_items('אלפיים גרם אורז').single.grams, 2000);
+      expect(_items('אלף גרם אורז').single.grams, 1000);
+    });
+
+    test('abbreviation after the food, even at the end', () {
+      for (final t in ['סוכר 3 כ׳', "סוכר 3 כ'", 'סוכר 3 כ׳, ביצה']) {
+        final r = _items(t).first;
+        expect(r.unit, MeasureUnit.tablespoon, reason: t);
+        expect(r.quantity, 3, reason: t);
+      }
+    });
+
+    test('Arabic-Indic and Persian digits', () {
+      expect(_items('٣ ביצים').single.quantity, 3);
+      expect(_items('۳ ביצים').single.quantity, 3);
+      expect(_items('١٫٥ כוסות אורז').single.quantity, 1.5);
+      expect(translateHebrew('\u0663 ביצים'), translateHebrew('3 ביצים'));
+    });
+
+    test('"או" keeps both items and flags them', () {
+      final r = _items('אורז או עוף');
+      expect(r, hasLength(2));
+      expect(r.every((i) => i.phrase.isAlternative && i.needsLook), isTrue);
+      expect(_items('2 או 3 ביצים').single.quantity, 3);
+    });
+
+    test('ב before another food is two items', () {
+      for (final t in ['פיתה בחומוס', 'אורז בעדשים', '2 פרוסות לחם בגבינה']) {
+        expect(_items(t), hasLength(2), reason: t);
+      }
+      final r = _items('2 פרוסות לחם בגבינה');
+      expect(r[0].quantity, 2);
+      expect(_key(r[0]), 'white_bread');
+      // a food that merely starts with ב is untouched
+      expect(_items('במבה'), hasLength(1));
+      expect(_items('בשר'), hasLength(1));
+      expect(_items('טונה במים'), hasLength(1));
+    });
+
+    test('ב before a sauce, topping or cooking word stays one item', () {
+      const grams = {
+        'עוף ברוטב 200 גרם': 200.0,
+        'אורז ברוטב': null,
+        'פסטה ברוטב 150 גרם': 150.0,
+        'פסטה בשמנת': null,
+        'יוגורט בפירות': null,
+        'ביצה בעין': null,
+        'פירה בחמאה 200 גרם': 200.0,
+        'עוף בתנור 200 גרם': 200.0,
+        'דג בגריל': null,
+        'טונה בשמן': null,
+      };
+      grams.forEach((t, g) {
+        final r = _items(t);
+        expect(r, hasLength(1), reason: t);
+        if (g != null) expect(r.single.grams, g, reason: t);
+      });
+      expect(_key(_items('פסטה ברוטב 150 גרם').single), 'pasta');
+      expect(_key(_items('עוף ברוטב 200 גרם').single), 'chicken_breast');
+    });
+
+    test('ב still splits a carrier or a real side', () {
+      expect(_items('שניצל בפיתה').map(_key), ['schnitzel', 'pita']);
+      expect(_items('פלאפל בפיתה').map(_key), ['falafel', 'pita']);
+      expect(_items('לחם בחמאה').map(_key), ['white_bread', 'butter']);
+      expect(_items('2 פיתות בחומוס').map(_key), ['pita', 'hummus']);
+      expect(_items('אורז בעדשים'), hasLength(2));
+    });
+
+    test('a slice amount after "cheese in bread" goes to the bread', () {
+      final r = _items('גבינה בלחם 2 פרוסות');
+      expect(r.map(_key), ['yellow_cheese', 'white_bread']);
+      expect(r[1].quantity, 2);
+      expect(r[0].grams, isNot(r[1].grams));
+      final b = _items('לחם בגבינה 2 פרוסות');
+      expect(b.map(_key), ['white_bread', 'yellow_cheese']);
+      expect(b.first.quantity, 2);
+    });
+
+    test('a bare count after "food in carrier" goes to the carrier', () {
+      for (final (t, k, n) in [
+        ('בשר בפיתה 2', 'pita', 2),
+        ('שניצל בפיתה 2', 'pita', 2),
+        ('פלאפל בפיתה 3', 'pita', 3),
+      ]) {
+        final r = _items(t);
+        expect(r, hasLength(2), reason: t);
+        expect(_key(r[1]), k, reason: t);
+        expect(r[1].quantity, n, reason: t);
+        expect(r[0].quantity, 1, reason: t);
+      }
+      final w = _items('עוף בפיתה 200 גרם');
+      expect(w[0].grams, 200);
+      expect(w[1].quantity, 1);
+      final h = _items('פיתה בחומוס 2');
+      expect(h.map(_key), ['pita', 'hummus']);
+      expect(h[0].quantity, 2);
+      final p = _items('אפונה בטחינה 2 יחידות');
+      expect(p.first.quantity, 2);
+    });
+
+    test('בלי / ללא drop what follows', () {
+      expect(_items('קפה בלי סוכר'), hasLength(1));
+      expect(_items('קפה ללא סוכר וחלב'), hasLength(2));
+    });
+
+    test('bags and packs', () {
+      final r = _items('שקית במבה').single;
+      expect(r.unit, MeasureUnit.serving);
+      expect(_key(r), 'bamba');
+    });
+
+    test('cooking word after the amount', () {
+      final r = _items('פסטה 200 גרם מבושלת');
+      expect(r, hasLength(1));
+      expect(r.single.grams, 200);
+    });
+
+    test('water', () {
+      expect(_key(_items('כוס מים').single), 'water');
+      expect(_items('כוס מים').single.grams, 240);
+    });
+
+    test('translating twice is the same as once', () {
+      for (final t in [
+        '1,000 גרם אורז',
+        'אחד-עשר ביצים',
+        'סוכר 3 כ׳',
+        'אורז או עוף בלי סוכר',
+        '٣ ביצים',
+      ]) {
+        final once = translateHebrew(t);
+        expect(translateHebrew(once), once, reason: t);
+      }
+    });
+  });
+
+  group('meal parsing sweep 2 (Hebrew)', () {
+    test('"ג" is grams, with or without a geresh', () {
+      for (final t in ['200 ג חזה עוף', "200 ג' חזה עוף", 'חזה עוף 200 ג']) {
+        final r = _items(t).single;
+        expect((r.quantity, r.unit), (200.0, MeasureUnit.gram), reason: t);
+      }
+    });
+
+    test('ranges', () {
+      expect(_items('2 עד 3 ביצים').single.quantity, 2.5);
+      expect(_items('100-150 גרם אורז').single.grams, 125);
+    });
+
+    test('tea', () {
+      expect(_key(_items('תה').single), 'tea');
+      expect(_items('תה עם סוכר'), hasLength(2));
+      expect(_items('תה בלי סוכר'), hasLength(1));
+    });
+
+    test('a slash between foods', () {
+      expect(_items('אורז/עוף'), hasLength(2));
+    });
+  });
 }
