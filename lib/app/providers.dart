@@ -45,15 +45,17 @@ final disabledFeaturesProvider = StreamProvider<Set<String>>(
 
 /// Whether an [AppFeature]'s UI should show: it exists on this platform, and
 /// it is either not user-choosable or not switched off in Choose features.
-/// While the choices load, or if they can't be read, features stay on.
+/// While the choices load, or if they can't be read, user-choosable features
+/// stay off (fail closed) so a disabled feature never renders before the
+/// choice resolves. Features that can't be switched off always show.
 final featureEnabledProvider = Provider.family<bool, AppFeature>((
   ref,
   feature,
 ) {
   if (!feature.availableOn(isWeb: ref.watch(isWebProvider))) return false;
   if (!feature.userChoosable) return true;
-  final disabled =
-      ref.watch(disabledFeaturesProvider).value ?? const <String>{};
+  final disabled = ref.watch(disabledFeaturesProvider).value;
+  if (disabled == null) return false;
   return !disabled.contains(feature.storageKey);
 });
 

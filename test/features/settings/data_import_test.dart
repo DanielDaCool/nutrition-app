@@ -12,6 +12,15 @@ import '../../helpers/test_db.dart';
 
 final now = DateTime(2026, 10, 6, 9);
 
+/// Re-encodes [data] with a fresh integrity checksum so [parseExport]
+/// accepts it. Used by tests that deliberately modify a backup after
+/// exporting it.
+String resign(Map<String, dynamic> data) {
+  final without = <String, dynamic>{}..addAll(data)..remove('checksum');
+  final checksum = exportChecksumOf(without);
+  return jsonEncode({...data, 'checksum': checksum.toString()});
+}
+
 /// One row in every table, with foreign keys between them.
 Future<void> seedEverything(AppDatabase db) async {
   await db
@@ -256,7 +265,10 @@ void main() {
 
     await restoreExport(
       target,
-      parseExport(jsonEncode(data), currentSchemaVersion: target.schemaVersion),
+      parseExport(
+        resign(data),
+        currentSchemaVersion: target.schemaVersion,
+      ),
     );
     final profile = await target.select(target.profiles).getSingle();
     expect(profile.goalDirection, 0);
@@ -270,7 +282,10 @@ void main() {
 
     await restoreExport(
       target,
-      parseExport(jsonEncode(data), currentSchemaVersion: target.schemaVersion),
+      parseExport(
+        resign(data),
+        currentSchemaVersion: target.schemaVersion,
+      ),
     );
     expect(await target.select(target.manualExercises).get(), isEmpty);
     expect(await target.select(target.weighIns).get(), hasLength(1));
@@ -300,7 +315,7 @@ void main() {
     test('a backup from a newer app version', () async {
       final data = jsonDecode(await exportText(source)) as Map<String, dynamic>;
       data['schemaVersion'] = target.schemaVersion + 1;
-      expect(() => parse(jsonEncode(data)), throwsA(message('newer version')));
+      expect(() => parse(resign(data)), throwsA(message('newer version')));
     });
 
     test('a row with a missing field, before touching the database', () async {
@@ -308,6 +323,14 @@ void main() {
       final data = jsonDecode(await exportText(source)) as Map<String, dynamic>;
       final weighIns = (data['tables'] as Map)['weigh_ins'] as List;
       (weighIns.single as Map).remove('weightKg');
+      expect(() => parse(resign(data)), throwsA(message('damaged')));
+    });
+
+    test('a tampered checksum is rejected', () async {
+      await seedEverything(source);
+      final data = jsonDecode(await exportText(source)) as Map<String, dynamic>;
+      // Change the stored checksum so it no longer matches the content.
+      data['checksum'] = '999999';
       expect(() => parse(jsonEncode(data)), throwsA(message('damaged')));
     });
   });
@@ -320,7 +343,7 @@ void main() {
     final entries = (data['tables'] as Map)['food_log_entries'] as List;
     (entries.single as Map)['foodId'] = 999;
     final export = parseExport(
-      jsonEncode(data),
+      resign(data),
       currentSchemaVersion: target.schemaVersion,
     );
 

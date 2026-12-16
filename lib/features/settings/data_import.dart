@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import 'data_export.dart';
 import '../../data/db/database.dart';
 
 /// Why a file can't be imported. [message] is shown to the user as is.
@@ -97,6 +98,22 @@ ParsedExport parseExport(String text, {required int currentSchemaVersion}) {
     tables[name] = [for (final r in rows) Map.of(r as Map<String, dynamic>)];
   }
   _upgrade(tables, from: version);
+
+  // Verify integrity: recompute the checksum over everything except the
+  // checksum field itself, and compare with what the file says. A
+  // tampered or truncated file fails here, before anything is deleted.
+  final storedChecksum = decoded[exportChecksumKey];
+  if (storedChecksum is! int && storedChecksum is! String) {
+    throw const ImportException("That backup file is damaged.");
+  }
+  final withoutChecksum = <String, dynamic>{}
+    ..addAll(decoded)
+    ..remove(exportChecksumKey);
+  final expected = exportChecksumOf(withoutChecksum);
+  final actual = int.tryParse(storedChecksum.toString());
+  if (actual == null || actual != expected) {
+    throw const ImportException("That backup file is damaged.");
+  }
 
   // Read every row now so a bad file fails here, before anything is deleted.
   for (final MapEntry(key: name, value: rows) in tables.entries) {
