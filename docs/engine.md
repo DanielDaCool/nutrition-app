@@ -51,8 +51,12 @@ as fat at the same energy density and so overstates how much of the loss was rea
 yesterday, there's no measurement yet ("still settling in after a diet change").
 
 - Weight change per day (kgPerDay), computed over `measurementStart..yesterday`:
-  - Once the trend has run ≥ 30 days before `measurementStart`: (trend(end) − trend(start)) / days
-    over the measurement window. By then the EMA's lag is < 5% and its difference is steadier than
+  - Once the trend has run ≥ 30 days before `measurementStart`: (trend(last) − trend(first)) / days
+    between them, where first and last are the earliest and latest weigh-in days inside the
+    measurement window. Anchoring on weigh-in days matters because the trend only moves when a
+    weigh-in arrives and is carried flat in between; measuring to `yesterday` would count a stale
+    last weigh-in as no change since then and understate the loss, so maintenance comes out too
+    high. Fewer than two weigh-in days in the window means no measurement. By then the EMA's lag is < 5% and its difference is steadier than
     raw weigh-ins.
   - Before that: the least-squares slope through the raw weigh-ins inside the measurement window.
     The trend starts at the first weigh-in and lags ~10 days behind a steady loss, so a trend
@@ -92,10 +96,10 @@ filter instead of trusting each week's raw reading outright:
 
 ## 4. Blend and target
 n = fully-logged days, k = weigh-ins, both in the measurement window.
-`loggedWeight = clamp((n − 7) / (18 − 7), 0, 1)`, `weighInsWeight = clamp((k − 6) / (10 − 6), 0, 1)`.
+`loggedWeight = clamp((n − 7) / (18 − 7), 0, 1)`, `weighInsWeight = clamp((k − 6) / (8 − 6), 0, 1)`.
 w = min(loggedWeight, weighInsWeight) when this week has a fresh measurement, else 0 (raised the
 full-weight thresholds from n = 21 with the wider 28-day window, and added weigh-in coverage since
-sparse weigh-ins make the slope noisy even with dense logging).
+sparse weigh-ins make the slope noisy even with dense logging; 8 is about one weigh-in every 3 days over the 28-day window, so weighing every 2–3 days gets full weight).
 maintenance = (1 − w)·formula + w·smoothedMeasured. method = formula (w = 0), adaptive (w = 1),
 blended otherwise.
 If a previous target exists, limit the change of *this final maintenance* to ±150 kcal per weekly
