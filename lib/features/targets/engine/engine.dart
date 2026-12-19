@@ -38,8 +38,9 @@ const int kFullLoggedDays = 18;
 /// Minimum weigh-ins in the window for a measured estimate to be attempted.
 const int kMinWeighIns = 6;
 
-/// Weigh-ins at which the measured estimate gets full weight in the blend.
-const int kFullWeighIns = 10;
+/// Weigh-ins at which the measured estimate gets full weight in the blend
+/// (about every 3 days over the 28-day window).
+const int kFullWeighIns = 8;
 
 /// Days excluded from the measurement window right after a diet phase starts
 /// (glycogen/water shifts overstate the real change for about two weeks).
@@ -725,13 +726,28 @@ Recommendation recommend(EngineInput input) {
     final int span;
     double? varianceKcal2;
     if (useTrend) {
-      if (!trendByDay.containsKey(measurementStart) ||
-          !trendByDay.containsKey(windowEnd)) {
-        return _Measured(reason: 'no weigh-ins in the last $kWindowDays days');
+      // Anchor on the first and last weigh-in days in the window: the trend is
+      // only updated on weigh-in days, so on other days it is just the last
+      // weigh-in carried flat, which would under-report the change when the
+      // last weigh-in is a day or two old.
+      final days =
+          weighIns.keys
+              .where(
+                (k) =>
+                    k.compareTo(measurementStart) >= 0 &&
+                    k.compareTo(windowEnd) <= 0,
+              )
+              .toList()
+            ..sort();
+      if (days.length < 2 ||
+          !trendByDay.containsKey(days.first) ||
+          !trendByDay.containsKey(days.last)) {
+        return _Measured(
+          reason: 'fewer than two weigh-ins in the last $kWindowDays days',
+        );
       }
-      span = daysBetween(measurementStart, windowEnd);
-      kgPerDay =
-          (trendByDay[windowEnd]! - trendByDay[measurementStart]!) / span;
+      span = daysBetween(days.first, days.last);
+      kgPerDay = (trendByDay[days.last]! - trendByDay[days.first]!) / span;
       varianceKcal2 = kDefaultMeasurementVarianceKcal2;
     } else {
       final points = [

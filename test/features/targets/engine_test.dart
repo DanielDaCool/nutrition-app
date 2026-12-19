@@ -1052,6 +1052,75 @@ void main() {
     });
   });
 
+  group('weighing every 2-3 days', () {
+    Recommendation run(
+      ({Map<String, double> weighIns, Map<String, DayLog> intake}) h,
+    ) => recommend(
+      EngineInput(
+        today: today,
+        profile: profile(),
+        weighIns: h.weighIns,
+        intake: h.intake,
+      ),
+    );
+
+    test('every 3 days with a stale last weigh-in matches daily weighing', () {
+      final daily = run(history(maintenanceKcal: 2500, intakeKcal: 2000));
+      final every3 = run(
+        history(
+          maintenanceKcal: 2500,
+          intakeKcal: 2000,
+          // Last weigh-in is 3 days before today.
+          weighed: (day) => daysBetween(day, today) % 3 == 0,
+        ),
+      );
+      expect(every3.method, TargetMethod.adaptive);
+      expect(every3.explanation.weight, 1.0);
+      expect(every3.maintenanceKcal, closeTo(daily.maintenanceKcal, 25));
+    });
+
+    test('noisy weigh-ins every 2-3 days still measure maintenance', () {
+      for (var seed = 1; seed <= 6; seed++) {
+        final rnd = Random(seed * 7);
+        final days = <String>{};
+        var i = rnd.nextInt(3);
+        while (i < 60) {
+          days.add(addDays(today, -60 + i));
+          i += 2 + rnd.nextInt(2);
+        }
+        final r = run(
+          history(
+            maintenanceKcal: 2500,
+            intakeKcal: 2000,
+            noiseKg: 0.4,
+            seed: seed,
+            weighed: days.contains,
+          ),
+        );
+        expect(r.method, TargetMethod.adaptive, reason: 'seed $seed');
+        expect(r.explanation.weight, 1.0, reason: 'seed $seed');
+        expect(
+          (r.maintenanceKcal - 2500).abs(),
+          lessThan(120),
+          reason: 'seed $seed',
+        );
+      }
+    });
+
+    test('7 weigh-ins in the window count partially', () {
+      final start = addDays(today, -kWindowDays);
+      final weighDays = {for (var i = 0; i < 7; i++) addDays(start, i * 4)};
+      final r = run(
+        history(
+          maintenanceKcal: 2500,
+          intakeKcal: 2000,
+          weighed: weighDays.contains,
+        ),
+      );
+      expect(r.explanation.weight, closeTo((7 - 6) / (8 - 6), 1e-9));
+    });
+  });
+
   group('explanation', () {
     test('JSON round trip', () {
       final h = history(maintenanceKcal: 2500, intakeKcal: 2000);
@@ -1186,10 +1255,10 @@ void main() {
     });
 
     test('partial weight names weigh-ins when they limit it', () {
-      // Logged every day, but only 8 weigh-ins spread over the window:
-      // weigh-ins (not logged days) limit w to (8-6)/4 = 50%.
+      // Logged every day, but only 7 weigh-ins spread over the window:
+      // weigh-ins (not logged days) limit w to (7-6)/(8-6) = 50%.
       final start = addDays(today, -kWindowDays);
-      final weighDays = {for (var i = 0; i < 8; i++) addDays(start, i * 3)};
+      final weighDays = {for (var i = 0; i < 7; i++) addDays(start, i * 3)};
       final h = history(
         maintenanceKcal: 2500,
         intakeKcal: 2000,
@@ -1205,7 +1274,7 @@ void main() {
       );
       expect(r.explanation.weight, closeTo(0.5, 1e-9));
       final text = explainLines(r.explanation).join(' ');
-      expect(text, contains('With 8 weigh-ins that counts 50%'));
+      expect(text, contains('With 7 weigh-ins that counts 50%'));
       expect(text, isNot(contains('With $kWindowDays fully logged days')));
     });
 

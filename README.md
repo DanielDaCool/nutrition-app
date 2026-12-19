@@ -3,7 +3,7 @@
 
   # Nutrition App
 
-  Log food, weigh in every morning, and get calorie and macro targets that adjust weekly
+  Log food, weigh in regularly (every 2-3 days is enough), and get calorie and macro targets that adjust weekly
   based on how your weight is actually moving. Flutter app for Android and the web.
 
   [![CI](https://github.com/DanielDaCool/nutrition-app/actions/workflows/ci.yml/badge.svg)](https://github.com/DanielDaCool/nutrition-app/actions/workflows/ci.yml)
@@ -45,7 +45,7 @@ The dashboard image above is a full-length capture from the dashboard redesign p
 - **Describe a meal in text, English or Hebrew:** type `2 ביצים וקפה עם חלב` or
   `200 g chicken breast` and it is parsed offline into foods and amounts.
   `lib/features/food/describe/`, `lib/features/food/screens/describe_food_screen.dart`
-- **Daily weigh-ins and weight trend:** raw weigh-ins plus a smoothed trend line.
+- **Weigh-ins and weight trend:** raw weigh-ins plus a smoothed trend line.
   `lib/features/weight/`, `lib/domain/trend.dart`
 - **Adaptive calorie and macro targets:** a calorie engine that learns your real maintenance from
   logged intake and weight trend, with a weekly check-in and check-in history
