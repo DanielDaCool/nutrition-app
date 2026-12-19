@@ -71,13 +71,21 @@ void main() {
           earliestDataDayProvider.overrideWith(
             (ref) => Stream.value(earliestDataDay),
           ),
+          // Feature gates stay closed until the saved choices have loaded, so
+          // resolve them (nothing switched off) like a started app would.
+          disabledFeaturesProvider.overrideWith(
+            (ref) => Stream.value(const <String>{}),
+          ),
           ...extra,
         ],
         child: const MaterialApp(home: TodayScreen()),
       ),
     );
-    await tester.pump();
-    await tester.pump();
+    // The gates open one frame after their choices load, and the prompts'
+    // own data loads a frame after that.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
   }
 
   Future<void> unmount(WidgetTester tester) async {

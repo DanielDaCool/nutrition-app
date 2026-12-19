@@ -794,8 +794,9 @@ void main() {
         ),
       );
       await settle(tester);
-      // Nothing changed yet: the existing check is left alone.
-      expect(scheduler.applied, isEmpty);
+      // Gates stay closed until the saved choices load, so the check is
+      // re-registered from the saved settings once; it is never cancelled.
+      expect(scheduler.applied.where((s) => !s.enabled), isEmpty);
 
       await tester.runAsync(
         () => setFeatureEnabled(db, AppFeature.walkReminders, false),
