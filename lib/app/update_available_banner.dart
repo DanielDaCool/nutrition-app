@@ -33,7 +33,7 @@ class UpdateAvailableBanner extends ConsumerWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Nutrition $tag is available to download.',
+                'Health $tag is available to download.',
                 style: TextStyle(color: onContainer),
               ),
             ),

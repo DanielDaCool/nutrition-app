@@ -1,4 +1,4 @@
-// A banner on iPhone Safari suggesting the user add Nutrition to their Home
+// A banner on iPhone Safari suggesting the user add Health to their Home
 // Screen, where its storage survives longer than a plain browser tab's. See
 // lib/core/install_hint.dart for when it shows.
 import 'package:flutter/material.dart';
@@ -26,7 +26,7 @@ class InstallHintBanner extends ConsumerWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Add Nutrition to your Home Screen to keep your data safe.',
+                'Add Health to your Home Screen to keep your data safe.',
                 style: TextStyle(color: onContainer),
               ),
             ),
@@ -55,7 +55,7 @@ class InstallHintBanner extends ConsumerWidget {
         content: const Text(
           '1. Tap the Share button in Safari\'s toolbar.\n'
           '2. Choose "Add to Home Screen".\n'
-          '3. From now on, open Nutrition from that icon instead of Safari.\n'
+          '3. From now on, open Health from that icon instead of Safari.\n'
           '\n'
           'The Home Screen app has its own storage, separate from Safari. '
           'If you already have data here, export it from Settings first, '
