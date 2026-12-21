@@ -6,11 +6,9 @@ import 'package:nutrition_app/features/training/calendar_sync.dart';
 import 'package:nutrition_app/features/training/notify_logic.dart';
 import 'package:nutrition_app/features/training/plan_logic.dart';
 import 'package:nutrition_app/features/training/plan_repository.dart';
-import 'package:nutrition_app/features/training/regular_week.dart';
 import 'package:nutrition_app/features/training/training_kinds.dart';
 import 'package:nutrition_app/features/training/training_notifications.dart';
 import 'package:nutrition_app/features/training/training_repository.dart';
-import 'package:drift/drift.dart' show Value;
 
 import '../../helpers/test_db.dart';
 
