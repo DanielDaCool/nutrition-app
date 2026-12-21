@@ -3,9 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nutrition_app/app/providers.dart';
-import 'package:nutrition_app/core/app_features.dart';
 import 'package:nutrition_app/data/db/database.dart';
-import 'package:nutrition_app/features/training/plan_logic.dart';
 import 'package:nutrition_app/features/training/plan_repository.dart';
 import 'package:nutrition_app/features/training/widgets/today_workout_card.dart';
 
