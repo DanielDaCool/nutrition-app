@@ -17,6 +17,14 @@ void main() {
     expect(AppFeature.backup.storageKey, 'backup');
   });
 
+  test('training is android only and choosable', () {
+    expect(AppFeature.training.storageKey, 'training');
+    expect(AppFeature.training.label, 'Training');
+    expect(AppFeature.training.androidOnly, isTrue);
+    expect(AppFeature.training.choosableOn(isWeb: false), isTrue);
+    expect(AppFeature.training.availableOn(isWeb: true), isFalse);
+  });
+
   test('the features added for Choose features are pinned', () {
     expect(AppFeature.dashboard.storageKey, 'dashboard');
     expect(AppFeature.dashboard.label, 'Dashboard');
@@ -85,6 +93,7 @@ void main() {
       AppFeature.targetInsights,
       AppFeature.quickCalories,
       AppFeature.closeDayPrompt,
+      AppFeature.training,
     });
   });
 

@@ -42,8 +42,14 @@ class WeightRangeNotifier extends Notifier<WeightRange> {
 const kWeighInHistoryPreview = 14;
 
 /// Weight tab: trend weight, 7/30-day change, chart and weigh-in list.
+///
+/// With [embedded] it is just the content (no Scaffold, app bar or add button,
+/// and it doesn't scroll on its own), for hosting inside another scrolling
+/// screen such as Progress.
 class WeightScreen extends ConsumerWidget {
-  const WeightScreen({super.key});
+  const WeightScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   String _today(WidgetRef ref) => dayKeyOf(ref.read(clockProvider)());
 
@@ -99,31 +105,46 @@ class WeightScreen extends ConsumerWidget {
     final today = _today(ref);
     final hasToday = weighIns.value?.containsKey(today) ?? false;
 
+    final body = switch ((weighIns.value, trend.value)) {
+      (final map?, final points?) => _WeightBody(
+        weighIns: map,
+        trend: points,
+        range: range,
+        embedded: embedded,
+        today: today,
+        goalKg: goalKg,
+        onRange: ref.read(weightRangeProvider.notifier).set,
+        onAdd: () => openWeighInDialog(context, ref),
+        onEdit: (day) => openWeighInDialog(context, ref, dayKey: day),
+        onDelete: (day, kg) => _delete(context, ref, day, kg),
+      ),
+      _ when weighIns.hasError || trend.hasError => _LoadError(
+        error: weighIns.error ?? trend.error,
+        onRetry: () => ref.invalidate(weighInsProvider),
+      ),
+      _ => const Center(child: CircularProgressIndicator()),
+    };
+    if (embedded) return body;
     return Scaffold(
       appBar: AppBar(title: const Text('Weight')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => openWeighInDialog(context, ref),
-        icon: Icon(hasToday ? Icons.edit_outlined : Icons.add),
-        label: Text(hasToday ? 'Update today' : 'Weigh-in'),
-      ),
-      body: switch ((weighIns.value, trend.value)) {
-        (final map?, final points?) => _WeightBody(
-          weighIns: map,
-          trend: points,
-          range: range,
-          today: today,
-          goalKg: goalKg,
-          onRange: ref.read(weightRangeProvider.notifier).set,
-          onAdd: () => openWeighInDialog(context, ref),
-          onEdit: (day) => openWeighInDialog(context, ref, dayKey: day),
-          onDelete: (day, kg) => _delete(context, ref, day, kg),
-        ),
-        _ when weighIns.hasError || trend.hasError => _LoadError(
-          error: weighIns.error ?? trend.error,
-          onRetry: () => ref.invalidate(weighInsProvider),
-        ),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+      floatingActionButton: WeighInButton(hasToday: hasToday),
+      body: body,
+    );
+  }
+}
+
+/// The "Weigh-in" / "Update today" button that opens the weigh-in dialog.
+class WeighInButton extends ConsumerWidget {
+  const WeighInButton({super.key, required this.hasToday});
+
+  final bool hasToday;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return FloatingActionButton.extended(
+      onPressed: () => openWeighInDialog(context, ref),
+      icon: Icon(hasToday ? Icons.edit_outlined : Icons.add),
+      label: Text(hasToday ? 'Update today' : 'Weigh-in'),
     );
   }
 }
@@ -160,6 +181,7 @@ class _WeightBody extends StatefulWidget {
     required this.weighIns,
     required this.trend,
     required this.range,
+    required this.embedded,
     required this.today,
     required this.goalKg,
     required this.onRange,
@@ -171,6 +193,7 @@ class _WeightBody extends StatefulWidget {
   final Map<String, double> weighIns;
   final List<TrendPoint> trend;
   final WeightRange range;
+  final bool embedded;
   final String today;
   final double? goalKg;
   final ValueChanged<WeightRange> onRange;
@@ -259,7 +282,9 @@ class _WeightBodyState extends State<_WeightBody> {
 
     // The history is built lazily: only rows on screen are created.
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+      shrinkWrap: widget.embedded,
+      physics: widget.embedded ? const NeverScrollableScrollPhysics() : null,
+      padding: EdgeInsets.fromLTRB(12, 12, 12, widget.embedded ? 12 : 88),
       itemCount: header.length + shown + (hidden > 0 ? 1 : 0),
       itemBuilder: (context, i) {
         if (i < header.length) return header[i];

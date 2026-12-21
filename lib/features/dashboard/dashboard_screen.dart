@@ -26,10 +26,17 @@ import 'dashboard_providers.dart';
 /// Until the profile and a first weigh-in exist, a "Finish setup" card sits
 /// on top and sections without data are left out. Pull down to refresh
 /// (also syncs Health Connect).
+///
+/// With [embedded] it is just the charts (no Scaffold, app bar or pull to
+/// refresh, and it doesn't scroll on its own), for hosting inside another
+/// scrolling screen such as Progress, which calls [refreshDashboard].
 class DashboardScreen extends ConsumerWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.embedded = false});
 
-  Future<void> _refresh(WidgetRef ref) async {
+  final bool embedded;
+
+  /// Reloads the charts' data and syncs Health Connect (not on web).
+  static Future<void> refreshDashboard(WidgetRef ref) async {
     ref.invalidate(earliestDataDayProvider);
     ref.invalidate(dashboardWindowProvider);
     ref.invalidate(weightTrendProvider);
@@ -57,55 +64,60 @@ class DashboardScreen extends ConsumerWidget {
     final showSteps = ref.watch(featureEnabledProvider(AppFeature.activity));
     final showWorkouts = ref.watch(featureEnabledProvider(AppFeature.workouts));
 
+    final list = ListView(
+      shrinkWrap: embedded,
+      physics: embedded
+          ? const NeverScrollableScrollPhysics()
+          : const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        if (setupIncomplete)
+          _FinishSetupCard(
+            needsProfile: needsProfile,
+            needsWeighIn: needsWeighIn,
+          ),
+        SegmentedButton<DashboardRange>(
+          showSelectedIcon: false,
+          segments: [
+            for (final r in DashboardRange.values)
+              ButtonSegment(value: r, label: Text(r.label)),
+          ],
+          selected: {range},
+          onSelectionChanged: (s) =>
+              ref.read(dashboardRangeProvider.notifier).set(s.first),
+        ),
+        const SizedBox(height: 12),
+        ...switch (window.value) {
+          final w? => [
+            _WeightSection(hideWhenEmpty: setupIncomplete),
+            _IntakeSection(window: w, hideWhenEmpty: setupIncomplete),
+            if (showSteps)
+              _StepsSection(window: w, hideWhenEmpty: setupIncomplete),
+            if (showWorkouts)
+              _WorkoutsSection(window: w, hideWhenEmpty: setupIncomplete),
+            _MaintenanceSection(window: w, hideWhenEmpty: setupIncomplete),
+          ],
+          null when window.hasError => [
+            _ErrorText(
+              window.error!,
+              onRetry: () => ref.invalidate(dashboardWindowProvider),
+            ),
+          ],
+          null => const [
+            SizedBox(
+              height: 200,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          ],
+        },
+      ],
+    );
+    if (embedded) return list;
     return Scaffold(
       appBar: AppBar(title: const Text('Dashboard')),
       body: RefreshIndicator(
-        onRefresh: () => _refresh(ref),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            if (setupIncomplete)
-              _FinishSetupCard(
-                needsProfile: needsProfile,
-                needsWeighIn: needsWeighIn,
-              ),
-            SegmentedButton<DashboardRange>(
-              showSelectedIcon: false,
-              segments: [
-                for (final r in DashboardRange.values)
-                  ButtonSegment(value: r, label: Text(r.label)),
-              ],
-              selected: {range},
-              onSelectionChanged: (s) =>
-                  ref.read(dashboardRangeProvider.notifier).set(s.first),
-            ),
-            const SizedBox(height: 12),
-            ...switch (window.value) {
-              final w? => [
-                _WeightSection(hideWhenEmpty: setupIncomplete),
-                _IntakeSection(window: w, hideWhenEmpty: setupIncomplete),
-                if (showSteps)
-                  _StepsSection(window: w, hideWhenEmpty: setupIncomplete),
-                if (showWorkouts)
-                  _WorkoutsSection(window: w, hideWhenEmpty: setupIncomplete),
-                _MaintenanceSection(window: w, hideWhenEmpty: setupIncomplete),
-              ],
-              null when window.hasError => [
-                _ErrorText(
-                  window.error!,
-                  onRetry: () => ref.invalidate(dashboardWindowProvider),
-                ),
-              ],
-              null => const [
-                SizedBox(
-                  height: 200,
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              ],
-            },
-          ],
-        ),
+        onRefresh: () => refreshDashboard(ref),
+        child: list,
       ),
     );
   }
