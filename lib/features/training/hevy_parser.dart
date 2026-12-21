@@ -58,7 +58,7 @@ ParsedWorkout? parseHevyDescription(String? description) {
 
   void flush() {
     if (name != null && sets.isNotEmpty) {
-      exercises.add(ParsedExercise(name: name!, sets: sets));
+      exercises.add(ParsedExercise(name: name, sets: sets));
     }
     sets = <ParsedSet>[];
   }

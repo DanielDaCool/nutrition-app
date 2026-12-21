@@ -1,0 +1,307 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:nutrition_app/data/db/database.dart';
+import 'package:nutrition_app/features/training/strava/strava_api.dart';
+import 'package:nutrition_app/features/training/strava/strava_store.dart';
+import 'package:nutrition_app/features/training/strava/strava_sync.dart';
+import 'package:nutrition_app/features/training/training_kinds.dart';
+import 'package:nutrition_app/features/training/training_repository.dart';
+
+import '../../../helpers/test_db.dart';
+
+final _now = DateTime.utc(2026, 12, 28, 12);
+
+const _hevy = '''Logged with hevyapp.com
+
+Squat (Barbell)
+Set 1: 100 kg x 5
+Set 2: 100 kg x 3
+''';
+
+Map<String, dynamic> _run(int id, {String date = '2026-12-27T07:10:00Z'}) => {
+  'id': id,
+  'name': 'Morning Run',
+  'sport_type': 'Run',
+  'start_date': date,
+  'start_date_local': date,
+  'distance': 5200.0,
+  'moving_time': 1800,
+  'has_heartrate': true,
+  'average_heartrate': 142.0,
+  'max_heartrate': 170.0,
+};
+
+Map<String, dynamic> _lift(int id) => {
+  'id': id,
+  'name': 'Legs',
+  'sport_type': 'WeightTraining',
+  'start_date': '2026-12-27T18:00:00Z',
+  'start_date_local': '2026-12-27T20:00:00Z',
+  'distance': 0.0,
+  'moving_time': 3600,
+};
+
+/// A fake Strava. Records every request path.
+class _Fake {
+  _Fake({this.activities = const [], this.description = _hevy});
+
+  List<Map<String, dynamic>> activities;
+  String? description;
+  final paths = <String>[];
+  int status = 200;
+  final tokenCalls = <Map<String, String>>[];
+
+  late final client = MockClient((req) async {
+    paths.add(req.url.path);
+    if (req.url.path == '/oauth/token') {
+      tokenCalls.add(Map.of(req.bodyFields));
+      return http.Response(
+        jsonEncode({
+          'access_token': 'a2',
+          'refresh_token': 'r2',
+          'expires_at': _now.millisecondsSinceEpoch ~/ 1000 + 21600,
+        }),
+        200,
+      );
+    }
+    if (status != 200) return http.Response('{}', status);
+    if (req.headers['Authorization'] == null) return http.Response('no', 401);
+    final p = req.url.path;
+    if (p == '/api/v3/athlete/zones') {
+      return http.Response(
+        jsonEncode({
+          'heart_rate': {
+            'zones': [
+              {'min': 0, 'max': 120},
+              {'min': 120, 'max': 140},
+              {'min': 140, 'max': 160},
+              {'min': 160, 'max': 180},
+              {'min': 180, 'max': -1},
+            ],
+          },
+        }),
+        200,
+      );
+    }
+    if (p == '/api/v3/athlete/activities') {
+      return http.Response(jsonEncode(activities), 200);
+    }
+    if (p.endsWith('/streams')) {
+      return http.Response(
+        jsonEncode({
+          'time': {
+            'data': [0, 10, 20, 30],
+          },
+          'heartrate': {
+            'data': [130, 130, 150, 150],
+          },
+        }),
+        200,
+      );
+    }
+    if (p.startsWith('/api/v3/activities/')) {
+      return http.Response(jsonEncode({'description': description}), 200);
+    }
+    return http.Response('{}', 404);
+  });
+}
+
+void main() {
+  late AppDatabase db;
+  late MemoryStravaStore store;
+
+  setUp(() async {
+    db = openTestDatabase();
+    store = MemoryStravaStore();
+    await store.saveClient('123', 'sekret');
+    await store.saveTokens(
+      StravaTokens(
+        accessToken: 'a1',
+        refreshToken: 'r1',
+        expiresAt: _now.add(const Duration(hours: 1)),
+      ),
+    );
+  });
+  tearDown(() => db.close());
+
+  StravaSync syncFor(_Fake f, {int budget = 8}) => StravaSync(
+    db: db,
+    api: StravaApi(client: f.client, store: store, now: () => _now),
+    store: store,
+    now: () => _now,
+    maxDetailRequests: budget,
+  );
+
+  test('stores a run with heart-rate zones and a lift with its sets', () async {
+    final f = _Fake(activities: [_run(1), _lift(2)]);
+    final r = await syncFor(f).sync();
+    expect(r.ok, isTrue);
+    expect(r.newActivities, 2);
+
+    final run = await (db.select(
+      db.trainingActivities,
+    )..where((t) => t.id.equals(1))).getSingle();
+    expect(run.kind, TrainingActivityKind.run.index);
+    expect(run.distanceKm, closeTo(5.2, 1e-9));
+    expect(run.dayKey, '2026-12-27');
+    expect(jsonDecode(run.zoneSecondsJson!), [0, 20, 10, 0, 0]);
+
+    final lift = await (db.select(
+      db.trainingActivities,
+    )..where((t) => t.id.equals(2))).getSingle();
+    expect(lift.dayKey, '2026-12-27');
+    expect(lift.distanceKm, isNull);
+    final sets = await db.select(db.liftSets).get();
+    expect(sets.map((s) => (s.exerciseName, s.setNumber, s.weightKg, s.reps)), [
+      ('Squat (Barbell)', 1, 100.0, 5),
+      ('Squat (Barbell)', 2, 100.0, 3),
+    ]);
+    // zones once, list once, stream once, detail once
+    expect(f.paths.length, 4);
+    expect(await readTrainingKey(db, TrainingKeys.lastSyncError), isNull);
+    expect(await readTrainingKey(db, TrainingKeys.lastSyncAt), isNotNull);
+  });
+
+  test('a second sync does not fetch what is already stored', () async {
+    final f = _Fake(activities: [_run(1), _lift(2)]);
+    await syncFor(f).sync();
+    f.paths.clear();
+    final r = await syncFor(f).sync();
+    expect(r.newActivities, 0);
+    // zones are cached for a day: only the list call
+    expect(f.paths, ['/api/v3/athlete/activities']);
+  });
+
+  test('skips other sports', () async {
+    final f = _Fake(
+      activities: [
+        {'id': 9, 'sport_type': 'Ride', 'start_date': '2026-12-27T07:00:00Z'},
+      ],
+    );
+    final r = await syncFor(f).sync();
+    expect(r.newActivities, 0);
+    expect(await db.select(db.trainingActivities).get(), isEmpty);
+  });
+
+  test('a non-Hevy lift is kept with no sets', () async {
+    final f = _Fake(activities: [_lift(2)], description: 'felt strong');
+    await syncFor(f).sync();
+    expect(await db.select(db.trainingActivities).get(), hasLength(1));
+    expect(await db.select(db.liftSets).get(), isEmpty);
+  });
+
+  test('the request budget caps one sync and the next one continues', () async {
+    final f = _Fake(
+      activities: [
+        _run(1, date: '2026-12-27T07:00:00Z'),
+        _run(2, date: '2026-12-26T07:00:00Z'),
+        _run(3, date: '2026-12-25T07:00:00Z'),
+      ],
+    );
+    final first = await syncFor(f, budget: 2).sync();
+    expect(first.moreToFetch, isTrue);
+    expect(first.newActivities, 2);
+    expect(await readTrainingKey(db, TrainingKeys.syncedThrough), isNull);
+    final second = await syncFor(f, budget: 2).sync();
+    expect(second.moreToFetch, isFalse);
+    expect(await db.select(db.trainingActivities).get(), hasLength(3));
+    expect(await readTrainingKey(db, TrainingKeys.syncedThrough), isNotNull);
+  });
+
+  test('a lift whose Hevy text arrived late gets its sets on retry', () async {
+    final f = _Fake(activities: [_lift(2)], description: '');
+    await syncFor(f).sync();
+    expect(await db.select(db.liftSets).get(), isEmpty);
+    f.description = _hevy;
+    await syncFor(f).sync();
+    expect(await db.select(db.liftSets).get(), hasLength(2));
+    expect(await db.select(db.trainingActivities).get(), hasLength(1));
+  });
+
+  test('an expired token is refreshed and the new one kept', () async {
+    await store.saveTokens(
+      StravaTokens(
+        accessToken: 'old',
+        refreshToken: 'r1',
+        expiresAt: _now.subtract(const Duration(minutes: 5)),
+      ),
+    );
+    final f = _Fake(activities: []);
+    final r = await syncFor(f).sync();
+    expect(r.ok, isTrue);
+    expect(f.tokenCalls.single['grant_type'], 'refresh_token');
+    expect(f.tokenCalls.single['refresh_token'], 'r1');
+    expect((await store.tokens())!.refreshToken, 'r2');
+  });
+
+  test('a rejected refresh clears the tokens and asks to reconnect', () async {
+    await store.saveTokens(
+      StravaTokens(
+        accessToken: 'old',
+        refreshToken: 'r1',
+        expiresAt: _now.subtract(const Duration(minutes: 5)),
+      ),
+    );
+    final client = MockClient((_) async => http.Response('{}', 400));
+    final r = await StravaSync(
+      db: db,
+      api: StravaApi(client: client, store: store, now: () => _now),
+      store: store,
+      now: () => _now,
+    ).sync();
+    expect(r.error, contains('Connect again'));
+    expect(await store.tokens(), isNull);
+    expect(await readTrainingKey(db, TrainingKeys.lastSyncError), isNotNull);
+  });
+
+  test('rate limit is reported and the cursor does not move', () async {
+    final f = _Fake(activities: [_run(1)])..status = 429;
+    final r = await syncFor(f).sync();
+    expect(r.error, contains('limit'));
+    expect(await readTrainingKey(db, TrainingKeys.syncedThrough), isNull);
+    expect(await db.select(db.trainingActivities).get(), isEmpty);
+  });
+
+  test('not connected does nothing', () async {
+    await store.clearTokens();
+    final f = _Fake();
+    final r = await syncFor(f).sync();
+    expect(r.notConnected, isTrue);
+    expect(f.paths, isEmpty);
+  });
+
+  test('authorize url carries the client id and no secret', () {
+    final api = StravaApi(
+      client: MockClient((_) async => http.Response('', 500)),
+      store: store,
+      now: () => _now,
+    );
+    final u = api.authorizeUri('123');
+    expect(u.host, 'www.strava.com');
+    expect(u.queryParameters['client_id'], '123');
+    expect(u.queryParameters['redirect_uri'], 'healthapp://localhost');
+    expect(u.toString(), isNot(contains('sekret')));
+  });
+
+  test('exchanging a code stores the tokens', () async {
+    await store.clearTokens();
+    final f = _Fake();
+    final api = StravaApi(client: f.client, store: store, now: () => _now);
+    await api.exchangeCode('abc');
+    expect(f.tokenCalls.single['grant_type'], 'authorization_code');
+    expect(f.tokenCalls.single['code'], 'abc');
+    expect((await store.tokens())!.accessToken, 'a2');
+  });
+
+  test('credentials never reach the database', () async {
+    await syncFor(_Fake(activities: [_run(1)])).sync();
+    final kv = await db.select(db.keyValues).get();
+    for (final row in kv) {
+      expect('${row.key}${row.value}', isNot(contains('sekret')));
+      expect('${row.key}${row.value}', isNot(contains('a1')));
+    }
+  });
+}

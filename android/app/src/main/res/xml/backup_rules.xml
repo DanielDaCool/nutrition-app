@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the Strava Client ID, secret and tokens (flutter_secure_storage) out
+     of Android auto-backup: they are encrypted with a Keystore key that does
+     not move to another phone. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml"/>
+</full-backup-content>

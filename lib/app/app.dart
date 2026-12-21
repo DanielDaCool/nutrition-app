@@ -15,6 +15,7 @@ import '../features/settings/settings_screen.dart';
 import '../features/settings/setup_screen.dart';
 import '../features/targets/targets_providers.dart';
 import '../features/today/today_screen.dart';
+import '../features/training/strava/strava_connection.dart';
 import '../features/training/training_screen.dart';
 import '../features/weight/weight_providers.dart';
 import 'install_hint_banner.dart';
@@ -160,6 +161,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
     // No Health Connect on web.
     if (ref.read(isWebProvider)) return;
     ref.read(healthSyncProvider.notifier).syncNow();
+    // Strava runs and lifts (does nothing unless connected).
+    unawaited(ref.read(stravaControllerProvider.notifier).syncNow());
   }
 
   void _offerSetup() {
