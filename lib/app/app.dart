@@ -9,8 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/app_features.dart';
 import '../core/day_key.dart';
 import '../features/activity/activity_providers.dart';
-import '../features/activity/walk_reminder_providers.dart';
-import '../features/activity/walk_reminder_repository.dart';
 import '../features/dashboard/dashboard_providers.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/settings/settings_screen.dart';
@@ -46,8 +44,7 @@ class NutritionApp extends StatelessWidget {
 /// whenever the app returns to the foreground, opens the "Get started" setup
 /// once per app start while there is no profile, badges Settings when a
 /// check-in is due, and jumps Today back to today when its tab is re-tapped.
-/// The Recipes and Dashboard tabs are left out while their feature gates are
-/// off. The walk reminder's background check follows its gate.
+/// The Dashboard tab is left out while its feature gate is off.
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
@@ -130,31 +127,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
     ref.listenManual(updateAvailableTagProvider, (_, next) {
       if (next != null) _promptUpdate(next);
     }, fireImmediately: true);
-    // Only on changes: a build that starts with the walk reminder on keeps
-    // the check it already has.
-    ref.listenManual(featureEnabledProvider(AppFeature.walkReminders), (
-      _,
-      next,
-    ) {
-      _syncWalkReminder(next);
-    });
-  }
-
-  /// Keeps the walk reminder's background check in step with its gate. Saved
-  /// settings are never changed: gate off cancels the check, gate on
-  /// re-registers it from the saved settings. Skipped on web.
-  Future<void> _syncWalkReminder(bool shown) async {
-    if (ref.read(isWebProvider)) return;
-    try {
-      final db = ref.read(databaseProvider);
-      final saved = await loadWalkReminderSettings(db);
-      if (!mounted) return;
-      await ref
-          .read(walkReminderSchedulerProvider)
-          .apply(shown ? saved : saved.copyWith(enabled: false));
-    } catch (_) {
-      // Nothing to show: the check is set again on the next change.
-    }
   }
 
   @override

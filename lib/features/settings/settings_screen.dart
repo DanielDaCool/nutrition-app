@@ -17,7 +17,6 @@ import '../../data/db/database.dart';
 import '../../domain/models.dart';
 import '../activity/widgets/health_connect_tile.dart';
 import '../activity/widgets/step_goal_tile.dart';
-import '../activity/widgets/walk_reminder_tile.dart';
 import '../targets/checkin_history_screen.dart';
 import '../targets/checkin_screen.dart';
 import '../targets/engine/engine.dart';
@@ -74,15 +73,13 @@ class SettingsScreen extends ConsumerWidget {
             const Divider(),
             ...profileSection,
           ],
-          // Health Connect and walk reminders are Android-only; the step
+          // Health Connect is Android-only; the step
           // goal only applies to Health Connect steps.
           if (!isWeb) ...[
             const Divider(),
             const HealthConnectSettingsTile(),
             if (ref.watch(featureEnabledProvider(AppFeature.activity)))
               const StepGoalSettingsTile(),
-            if (ref.watch(featureEnabledProvider(AppFeature.walkReminders)))
-              const WalkReminderSettingsTile(),
           ],
           const Divider(),
           ListTile(

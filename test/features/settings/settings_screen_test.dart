@@ -10,7 +10,6 @@ import 'package:nutrition_app/data/db/database.dart';
 import 'package:nutrition_app/domain/models.dart';
 import 'package:nutrition_app/features/activity/widgets/health_connect_tile.dart';
 import 'package:nutrition_app/features/activity/widgets/step_goal_tile.dart';
-import 'package:nutrition_app/features/activity/widgets/walk_reminder_tile.dart';
 import 'package:nutrition_app/features/settings/choose_features_screen.dart';
 import 'package:nutrition_app/features/settings/data_export.dart';
 import 'package:nutrition_app/features/settings/report_problem_tile.dart';
@@ -658,7 +657,6 @@ void main() {
     expect(find.byKey(const Key('targetsCard')), findsOneWidget);
     expect(find.byType(HealthConnectSettingsTile), findsNothing);
     expect(find.byType(StepGoalSettingsTile), findsNothing);
-    expect(find.byType(WalkReminderSettingsTile), findsNothing);
     // Backups work on web too: an iPhone friend's data lives only there.
     expect(find.byType(ExportDataTile), findsOneWidget);
     expect(find.byType(ImportDataTile), findsOneWidget);
@@ -666,7 +664,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Android keeps the Health Connect, reminder and export rows', (
+  testWidgets('Android keeps the Health Connect and export rows', (
     tester,
   ) async {
     tallScreen(tester);
@@ -679,7 +677,6 @@ void main() {
 
     expect(find.byType(HealthConnectSettingsTile), findsOneWidget);
     expect(find.byType(StepGoalSettingsTile), findsOneWidget);
-    expect(find.byType(WalkReminderSettingsTile), findsOneWidget);
     expect(find.byType(ExportDataTile), findsOneWidget);
     expect(find.byType(ImportDataTile), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
@@ -1041,33 +1038,6 @@ void main() {
     await settle(tester);
     expect(find.byType(StepGoalSettingsTile), findsNothing);
     expect(find.byType(HealthConnectSettingsTile), findsOneWidget);
-    expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(find.byKey(const Key('chooseFeaturesTile')), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('the walk reminder tile is left out while its gate is off', (
-    tester,
-  ) async {
-    tallScreen(tester);
-    final db = openTestDatabase();
-    addTearDown(db.close);
-    await tester.runAsync(() => seedProfile(db));
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          databaseProvider.overrideWithValue(db),
-          clockProvider.overrideWithValue(() => now),
-          featureEnabledProvider.overrideWith(
-            (ref, f) => f != AppFeature.walkReminders,
-          ),
-        ],
-        child: const MaterialApp(home: SettingsScreen()),
-      ),
-    );
-    await settle(tester);
-    expect(find.byType(WalkReminderSettingsTile), findsNothing);
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(find.byKey(const Key('chooseFeaturesTile')), findsOneWidget);
     expect(tester.takeException(), isNull);
