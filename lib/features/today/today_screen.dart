@@ -14,6 +14,7 @@ import '../activity/widgets/activity_card.dart';
 import '../dashboard/dashboard_providers.dart';
 import '../food/widgets/meals_section.dart';
 import '../targets/checkin_screen.dart';
+import '../training/widgets/today_workout_card.dart';
 import '../targets/targets_providers.dart';
 import '../weight/weight_providers.dart';
 import '../weight/widgets/weigh_in_dialog.dart';
@@ -189,6 +190,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           // Steps and workouts come from Health Connect, which web lacks;
           // the gate is off there.
           if (showActivity) ActivityCard(dayKey: dayKey),
+          TodayWorkoutCard(dayKey: dayKey),
         ],
       ),
     );
