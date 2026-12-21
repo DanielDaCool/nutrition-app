@@ -8,14 +8,12 @@ import 'package:nutrition_app/data/db/database.dart';
 import 'package:nutrition_app/domain/models.dart';
 import 'package:nutrition_app/features/activity/widgets/activity_card.dart';
 import 'package:nutrition_app/features/dashboard/dashboard_providers.dart';
-import 'package:nutrition_app/features/food/data/food_repository.dart';
 import 'package:nutrition_app/features/food/food_providers.dart';
 import 'package:nutrition_app/features/food/widgets/meals_section.dart';
 import 'package:nutrition_app/features/targets/targets_providers.dart';
 import 'package:nutrition_app/features/today/today_screen.dart';
 import 'package:nutrition_app/features/targets/engine/readiness.dart';
 import 'package:nutrition_app/features/today/widgets/close_day_prompt.dart';
-import 'package:nutrition_app/features/today/widgets/yesterday_prompt.dart';
 
 import '../../helpers/test_db.dart';
 
@@ -369,143 +367,6 @@ void main() {
     await unmount(tester);
   });
 
-  group('yesterday prompt', () {
-    DayIntake intake(String dayKey, {required bool logged}) => DayIntake(
-      dayKey: dayKey,
-      total: dayKey == '2026-09-24'
-          ? const Macros(kcal: 1800, proteinG: 0, fatG: 0, carbsG: 0)
-          : Macros.zero,
-      byMeal: const {},
-      fullyLogged: logged,
-    );
-
-    testWidgets('Yes marks yesterday fully logged and hides the prompt', (
-      tester,
-    ) async {
-      await pumpToday(
-        tester,
-        targets: targets,
-        intakeFor: (d) => intake(d, logged: false),
-      );
-      expect(find.text('Was yesterday complete?'), findsOneWidget);
-
-      await tester.tap(find.text('Yes, mark it'));
-      for (var i = 0; i < 4; i++) {
-        await tester.pump();
-      }
-      expect(find.byKey(const Key('yesterdayPrompt')), findsNothing);
-      final status = await db.select(db.dayStatuses).getSingle();
-      expect(status.dayKey, '2026-09-24');
-      expect(status.fullyLogged, isTrue);
-      expect(find.text('Yesterday marked as complete'), findsOneWidget);
-      await unmount(tester);
-    });
-
-    testWidgets('Not really just hides it', (tester) async {
-      await pumpToday(
-        tester,
-        targets: targets,
-        intakeFor: (d) => intake(d, logged: false),
-      );
-      await tester.tap(find.text('Not really'));
-      await tester.pump();
-      expect(find.byKey(const Key('yesterdayPrompt')), findsNothing);
-      expect(await db.select(db.dayStatuses).get(), isEmpty);
-      await unmount(tester);
-    });
-
-    testWidgets('not shown when yesterday is already complete or empty', (
-      tester,
-    ) async {
-      await pumpToday(
-        tester,
-        targets: targets,
-        intakeFor: (d) => intake(d, logged: true),
-      );
-      expect(find.byKey(const Key('yesterdayPrompt')), findsNothing);
-      await unmount(tester);
-
-      await pumpToday(tester, targets: targets);
-      expect(find.byKey(const Key('yesterdayPrompt')), findsNothing);
-      await unmount(tester);
-    });
-
-    testWidgets(
-      'not shown on the first-ever day of app data (no real yesterday)',
-      (tester) async {
-        // Yesterday looks "complete" by food data alone, but the app itself
-        // has no data before today (fresh install / just finished
-        // onboarding) — there's no real yesterday to ask about.
-        await pumpToday(
-          tester,
-          targets: targets,
-          intakeFor: (d) => intake(d, logged: false),
-          earliestDataDay: '2026-09-25',
-        );
-        expect(find.byKey(const Key('yesterdayPrompt')), findsNothing);
-        await unmount(tester);
-      },
-    );
-
-    testWidgets(
-      "Yes, mark it shows Try again instead of throwing when the save fails",
-      (tester) async {
-        await pumpToday(
-          tester,
-          targets: targets,
-          intakeFor: (d) => intake(d, logged: false),
-          extra: [
-            foodRepositoryProvider.overrideWith(
-              (ref) =>
-                  _ThrowingSetFullyLoggedRepo(db, () => DateTime(2026, 9, 25)),
-            ),
-          ],
-        );
-        await tester.tap(find.text('Yes, mark it'));
-        for (var i = 0; i < 4; i++) {
-          await tester.pump();
-        }
-        expect(tester.takeException(), isNull);
-        expect(find.text("Couldn't save that."), findsOneWidget);
-        expect(find.text('Try again'), findsOneWidget);
-        // Nothing was actually saved.
-        expect(await db.select(db.dayStatuses).get(), isEmpty);
-        await unmount(tester);
-      },
-    );
-
-    testWidgets(
-      'Undo shows a snackbar instead of throwing when the restore fails',
-      (tester) async {
-        await pumpToday(
-          tester,
-          targets: targets,
-          intakeFor: (d) => intake(d, logged: false),
-          extra: [
-            foodRepositoryProvider.overrideWith(
-              (ref) => _ThrowsOnFalseRepo(db, () => DateTime(2026, 9, 25)),
-            ),
-          ],
-        );
-        await tester.tap(find.text('Yes, mark it'));
-        for (var i = 0; i < 4; i++) {
-          await tester.pump();
-        }
-        expect(find.text('Yesterday marked as complete'), findsOneWidget);
-
-        await tester.pump(const Duration(milliseconds: 500));
-        await tester.tap(find.text('Undo'));
-        for (var i = 0; i < 4; i++) {
-          await tester.pump();
-        }
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(tester.takeException(), isNull);
-        expect(find.text("Couldn't save that."), findsOneWidget);
-        await unmount(tester);
-      },
-    );
-  });
-
   testWidgets('the activity card shows on Android and is left out on web', (
     tester,
   ) async {
@@ -560,41 +421,6 @@ void main() {
         ),
       ],
     );
-    expect(find.byType(ActivityCard), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await unmount(tester);
-  });
-
-  testWidgets('the yesterday prompt is left out when switched off', (
-    tester,
-  ) async {
-    // Yesterday has food and isn't marked complete: the prompt would show.
-    DayIntake intake(String dayKey) => DayIntake(
-      dayKey: dayKey,
-      total: dayKey == '2026-09-24'
-          ? const Macros(kcal: 1800, proteinG: 0, fatG: 0, carbsG: 0)
-          : Macros.zero,
-      byMeal: const {},
-      fullyLogged: false,
-    );
-    await pumpToday(tester, targets: targets, intakeFor: intake);
-    expect(find.byType(YesterdayPrompt), findsOneWidget);
-    expect(find.byKey(const Key('yesterdayPrompt')), findsOneWidget);
-    await unmount(tester);
-
-    await pumpToday(
-      tester,
-      targets: targets,
-      intakeFor: intake,
-      extra: [
-        featureEnabledProvider.overrideWith(
-          (ref, f) => f != AppFeature.yesterdayPrompt,
-        ),
-      ],
-    );
-    expect(find.byType(YesterdayPrompt), findsNothing);
-    expect(find.text('Was yesterday complete?'), findsNothing);
-    // The rest of Today is untouched.
     expect(find.byType(ActivityCard), findsOneWidget);
     expect(tester.takeException(), isNull);
     await unmount(tester);
@@ -664,31 +490,6 @@ void main() {
 
       await pumpToday(tester, targets: targets, clock: () => evening);
       expect(find.byKey(const Key('closeDayPrompt')), findsNothing);
-      await unmount(tester);
-    });
-
-    testWidgets('hidden while the yesterday prompt shows, then appears', (
-      tester,
-    ) async {
-      DayIntake intake(String dayKey) => DayIntake(
-        dayKey: dayKey,
-        total: eaten,
-        byMeal: const {},
-        fullyLogged: false,
-      );
-      await pumpToday(
-        tester,
-        targets: targets,
-        intakeFor: intake,
-        clock: () => evening,
-      );
-      expect(find.byKey(const Key('yesterdayPrompt')), findsOneWidget);
-      expect(find.byKey(const Key('closeDayPrompt')), findsNothing);
-
-      await tester.tap(find.text('Not really'));
-      await tester.pump();
-      expect(find.byKey(const Key('yesterdayPrompt')), findsNothing);
-      expect(find.byKey(const Key('closeDayPrompt')), findsOneWidget);
       await unmount(tester);
     });
 
@@ -769,25 +570,4 @@ void main() {
       await unmount(tester);
     });
   });
-}
-
-/// A [FoodRepository] whose `setFullyLogged` always fails.
-class _ThrowingSetFullyLoggedRepo extends FoodRepository {
-  _ThrowingSetFullyLoggedRepo(super.db, super.now);
-
-  @override
-  Future<void> setFullyLogged(String dayKey, bool fullyLogged) =>
-      Future<void>.error(StateError('setFullyLogged failed'));
-}
-
-/// A [FoodRepository] whose `setFullyLogged` succeeds for `true` (mark
-/// complete) but fails for `false` (undo), for exercising Undo's failure
-/// path after a successful save.
-class _ThrowsOnFalseRepo extends FoodRepository {
-  _ThrowsOnFalseRepo(super.db, super.now);
-
-  @override
-  Future<void> setFullyLogged(String dayKey, bool fullyLogged) => fullyLogged
-      ? super.setFullyLogged(dayKey, fullyLogged)
-      : Future<void>.error(StateError('undo failed'));
 }
