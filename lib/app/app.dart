@@ -13,7 +13,6 @@ import '../features/activity/walk_reminder_providers.dart';
 import '../features/activity/walk_reminder_repository.dart';
 import '../features/dashboard/dashboard_providers.dart';
 import '../features/dashboard/dashboard_screen.dart';
-import '../features/recipes/recipes_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/setup_screen.dart';
 import '../features/targets/targets_providers.dart';
@@ -58,7 +57,7 @@ class HomeShell extends ConsumerStatefulWidget {
 
 /// The top-level tabs. The selection is tracked by tab, not by position, so
 /// it stays put when a tab's feature gate goes off.
-enum _Tab { today, weight, dashboard, recipes, settings }
+enum _Tab { today, weight, dashboard, settings }
 
 class _HomeShellState extends ConsumerState<HomeShell>
     with WidgetsBindingObserver {
@@ -89,7 +88,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
       _Tab.today => TodayScreen(key: key),
       _Tab.weight => WeightScreen(key: key),
       _Tab.dashboard => DashboardScreen(key: key),
-      _Tab.recipes => RecipesScreen(key: key),
       _Tab.settings => SettingsScreen(key: key),
     };
   }
@@ -107,10 +105,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
       _Tab.dashboard => const NavigationDestination(
         icon: Icon(Icons.insights_outlined),
         label: 'Dashboard',
-      ),
-      _Tab.recipes => const NavigationDestination(
-        icon: Icon(Icons.restaurant_menu),
-        label: 'Recipes',
       ),
       _Tab.settings => NavigationDestination(
         icon: Badge(
@@ -227,7 +221,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
   Widget build(BuildContext context) {
     final checkInDue = ref.watch(checkInDueProvider).value ?? false;
     final gateOpen = {
-      _Tab.recipes: ref.watch(featureEnabledProvider(AppFeature.recipes)),
       _Tab.dashboard: ref.watch(featureEnabledProvider(AppFeature.dashboard)),
     };
     final tabs = [
