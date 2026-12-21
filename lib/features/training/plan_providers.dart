@@ -9,17 +9,71 @@ import '../../core/day_key.dart';
 import '../../data/db/database.dart';
 import '../../domain/models.dart';
 import '../activity/activity_providers.dart';
+import 'calendar_sync.dart';
 import 'plan_logic.dart';
 import 'plan_repository.dart';
 import 'training_kinds.dart';
+import 'training_notifications.dart';
+import 'training_repository.dart';
 
 /// Callbacks run after the plan changed (regular week saved, a session moved,
 /// skipped or swapped, plan style, end date, time trial or start km changed).
-/// PR 4b overrides this to reschedule notifications and calendar events.
+/// By default: post the session notification if a change made it due, and
+/// rewrite the calendar events.
 typedef TrainingPlanChangedCallback = Future<void> Function();
 
+/// Posts the session notification. Replaced in tests.
+final sessionNotifierProvider = Provider<SessionNotifier>(
+  (ref) => LocalSessionNotifier(),
+);
+
+/// The device calendar API; null where it isn't available (no calendar row,
+/// no events). Replaced in tests.
+final calendarGatewayProvider = Provider<CalendarGateway?>((ref) => null);
+
 final trainingPlanChangedProvider = Provider<List<TrainingPlanChangedCallback>>(
-  (ref) => const [],
+  (ref) => [
+    () async {
+      await runNotifyCheck(
+        ref.read(databaseProvider),
+        ref.read(clockProvider)(),
+        ref.read(sessionNotifierProvider),
+      );
+    },
+    () async {
+      final gateway = ref.read(calendarGatewayProvider);
+      if (gateway == null) return;
+      await syncCalendar(
+        ref.read(databaseProvider),
+        gateway,
+        ref.read(clockProvider)(),
+      );
+    },
+  ],
+);
+
+/// Run on app open and resume: the notification if it is due, and the
+/// calendar rewrite once a day.
+final trainingOnOpenProvider = Provider<Future<void> Function()>(
+  (ref) => () async {
+    final db = ref.read(databaseProvider);
+    final now = ref.read(clockProvider)();
+    await runNotifyCheck(db, now, ref.read(sessionNotifierProvider));
+    final gateway = ref.read(calendarGatewayProvider);
+    if (gateway != null) await syncCalendar(db, gateway, now, force: false);
+  },
+);
+
+final notifyEnabledProvider = StreamProvider<bool>(
+  (ref) => watchTrainingKey(
+    ref.watch(databaseProvider),
+    TrainingKeys.notifyEnabled,
+  ).map((v) => v == '1'),
+);
+
+final calendarIdProvider = StreamProvider<String?>(
+  (ref) =>
+      watchTrainingKey(ref.watch(databaseProvider), TrainingKeys.calendarId),
 );
 
 final trainingSettingsProvider = StreamProvider<TrainingSettings>(

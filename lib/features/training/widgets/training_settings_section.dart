@@ -10,6 +10,7 @@ import '../../../core/day_key.dart';
 import '../plan_logic.dart';
 import '../plan_providers.dart';
 import '../strava/strava_connection.dart';
+import 'reminder_tiles.dart';
 
 /// The Training section of Settings. Shows nothing while the feature is off.
 class TrainingSettingsSection extends ConsumerWidget {
@@ -20,17 +21,19 @@ class TrainingSettingsSection extends ConsumerWidget {
     if (!ref.watch(featureEnabledProvider(AppFeature.training))) {
       return const SizedBox.shrink();
     }
-    return const Column(
-      key: Key('trainingSettingsSection'),
+    return Column(
+      key: const Key('trainingSettingsSection'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Divider(),
-        Padding(
+        const Divider(),
+        const Padding(
           padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Text('Training', style: TextStyle(fontSize: 16)),
         ),
-        StravaTile(),
-        PlanSettingsTiles(),
+        const StravaTile(),
+        const PlanSettingsTiles(),
+        const ReminderTiles(),
+        const CalendarTile(),
       ],
     );
   }

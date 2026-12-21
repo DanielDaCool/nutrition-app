@@ -15,6 +15,7 @@ import '../features/settings/settings_screen.dart';
 import '../features/settings/setup_screen.dart';
 import '../features/targets/targets_providers.dart';
 import '../features/today/today_screen.dart';
+import '../features/training/plan_providers.dart';
 import '../features/training/strava/strava_connection.dart';
 import '../features/training/training_screen.dart';
 import '../features/weight/weight_providers.dart';
@@ -163,6 +164,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
     ref.read(healthSyncProvider.notifier).syncNow();
     // Strava runs and lifts (does nothing unless connected).
     unawaited(ref.read(stravaControllerProvider.notifier).syncNow());
+    // Today's session notification and the calendar events (training).
+    unawaited(ref.read(trainingOnOpenProvider)());
   }
 
   void _offerSetup() {
