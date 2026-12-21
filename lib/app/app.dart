@@ -10,13 +10,13 @@ import '../core/app_features.dart';
 import '../core/day_key.dart';
 import '../features/activity/activity_providers.dart';
 import '../features/dashboard/dashboard_providers.dart';
-import '../features/dashboard/dashboard_screen.dart';
+import '../features/dashboard/progress_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/setup_screen.dart';
 import '../features/targets/targets_providers.dart';
 import '../features/today/today_screen.dart';
+import '../features/training/training_screen.dart';
 import '../features/weight/weight_providers.dart';
-import '../features/weight/weight_screen.dart';
 import 'install_hint_banner.dart';
 import 'providers.dart';
 import 'theme.dart';
@@ -31,7 +31,7 @@ class NutritionApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Nutrition',
+      title: 'Health',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.dark,
       darkTheme: buildAppTheme(),
@@ -44,7 +44,7 @@ class NutritionApp extends StatelessWidget {
 /// whenever the app returns to the foreground, opens the "Get started" setup
 /// once per app start while there is no profile, badges Settings when a
 /// check-in is due, and jumps Today back to today when its tab is re-tapped.
-/// The Dashboard tab is left out while its feature gate is off.
+/// The Training tab is left out while its feature gate is off (always on web).
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
@@ -54,7 +54,7 @@ class HomeShell extends ConsumerStatefulWidget {
 
 /// The top-level tabs. The selection is tracked by tab, not by position, so
 /// it stays put when a tab's feature gate goes off.
-enum _Tab { today, weight, dashboard, settings }
+enum _Tab { today, training, progress, settings }
 
 class _HomeShellState extends ConsumerState<HomeShell>
     with WidgetsBindingObserver {
@@ -75,7 +75,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   bool _updatePrompted = false;
 
   /// Day key as of the last check, so a date change while backgrounded is
-  /// caught even on screens (Weight, Dashboard) that don't rebuild on their
+  /// caught even on screens (Progress) that don't rebuild on their
   /// own once the app resumes.
   late String _lastDayKey;
 
@@ -83,8 +83,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final key = _pageKeys[tab];
     return switch (tab) {
       _Tab.today => TodayScreen(key: key),
-      _Tab.weight => WeightScreen(key: key),
-      _Tab.dashboard => DashboardScreen(key: key),
+      _Tab.training => TrainingScreen(key: key),
+      _Tab.progress => ProgressScreen(key: key),
       _Tab.settings => SettingsScreen(key: key),
     };
   }
@@ -95,13 +95,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
         icon: Icon(Icons.today),
         label: 'Today',
       ),
-      _Tab.weight => const NavigationDestination(
-        icon: Icon(Icons.monitor_weight_outlined),
-        label: 'Weight',
+      _Tab.training => const NavigationDestination(
+        icon: Icon(Icons.fitness_center),
+        label: 'Training',
       ),
-      _Tab.dashboard => const NavigationDestination(
+      _Tab.progress => const NavigationDestination(
         icon: Icon(Icons.insights_outlined),
-        label: 'Dashboard',
+        label: 'Progress',
       ),
       _Tab.settings => NavigationDestination(
         icon: Badge(
@@ -145,7 +145,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   /// If the calendar day moved on while the app was in the background,
   /// refreshes the providers that cache "today" for as long as they run
-  /// (Weight's trend, the Dashboard's window). Today's own day switch is
+  /// (Progress's trend, the Dashboard charts' window). Today's own day switch is
   /// handled by TodayScreen; this only covers the other tabs.
   void _checkDayRollover() {
     final now = dayKeyOf(ref.read(clockProvider)());
@@ -193,7 +193,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   Widget build(BuildContext context) {
     final checkInDue = ref.watch(checkInDueProvider).value ?? false;
     final gateOpen = {
-      _Tab.dashboard: ref.watch(featureEnabledProvider(AppFeature.dashboard)),
+      _Tab.training: ref.watch(featureEnabledProvider(AppFeature.training)),
     };
     final tabs = [
       for (final t in _Tab.values)

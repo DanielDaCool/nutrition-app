@@ -42,7 +42,7 @@ void main() {
   ) async {
     await pumpScreen(tester);
     expect(find.text('Choose features'), findsOneWidget);
-    expect(find.byType(CheckboxListTile), findsNWidgets(6));
+    expect(find.byType(CheckboxListTile), findsNWidgets(7));
     for (final key in [
       'activity',
       'workouts',
@@ -50,6 +50,7 @@ void main() {
       'quickCalories',
       'closeDayPrompt',
       'targetInsights',
+      'training',
     ]) {
       final tile = tester.widget<CheckboxListTile>(
         find.byKey(Key('feature-$key')),
