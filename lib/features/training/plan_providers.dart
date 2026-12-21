@@ -1,0 +1,313 @@
+// Riverpod glue for the training plan: settings, the current and next week,
+// done status and the actions the screens call.
+
+import 'package:drift/drift.dart' hide Column;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
+import '../../core/day_key.dart';
+import '../../data/db/database.dart';
+import '../../domain/models.dart';
+import '../activity/activity_providers.dart';
+import 'plan_logic.dart';
+import 'plan_repository.dart';
+import 'training_kinds.dart';
+
+/// Callbacks run after the plan changed (regular week saved, a session moved,
+/// skipped or swapped, plan style, end date, time trial or start km changed).
+/// PR 4b overrides this to reschedule notifications and calendar events.
+typedef TrainingPlanChangedCallback = Future<void> Function();
+
+final trainingPlanChangedProvider = Provider<List<TrainingPlanChangedCallback>>(
+  (ref) => const [],
+);
+
+final trainingSettingsProvider = StreamProvider<TrainingSettings>(
+  (ref) => watchTrainingSettings(ref.watch(databaseProvider)),
+);
+
+final trainingOverridesProvider = StreamProvider<List<DayOverride>>(
+  (ref) => watchOverrides(ref.watch(databaseProvider)),
+);
+
+final _autoStartKmProvider = StreamProvider<double?>(
+  (ref) => watchAutoStartKm(ref.watch(databaseProvider)),
+);
+
+/// The plan settings as a [PlanConfig]; start km is the typed value, else the
+/// last full week of Strava running before week 1, else 10.
+final trainingConfigProvider = Provider<AsyncValue<PlanConfig>>((ref) {
+  final s = ref.watch(trainingSettingsProvider);
+  final auto = ref.watch(_autoStartKmProvider);
+  if (s.hasError) return AsyncError(s.error!, s.stackTrace!);
+  final settings = s.value;
+  if (settings == null) return const AsyncLoading();
+  final startKm = settings.startKm ?? auto.value ?? defaultStartKm;
+  return AsyncData(settings.config(startKm));
+});
+
+/// What the settings screen shows for the start km.
+final trainingEffectiveStartKmProvider = Provider<double?>(
+  (ref) => ref.watch(trainingConfigProvider).value?.startKm,
+);
+
+final trainingActivitiesRangeProvider =
+    StreamProvider.family<List<TrainingActivity>, (String from, String to)>((
+      ref,
+      range,
+    ) {
+      final db = ref.watch(databaseProvider);
+      return (db.select(db.trainingActivities)
+            ..where((t) => t.dayKey.isBetweenValues(range.$1, range.$2))
+            ..orderBy([(t) => OrderingTerm.asc(t.startTime)]))
+          .watch();
+    });
+
+/// The newest synced activities, newest first.
+final recentTrainingActivitiesProvider = StreamProvider<List<TrainingActivity>>(
+  (ref) {
+    final db = ref.watch(databaseProvider);
+    return (db.select(db.trainingActivities)
+          ..orderBy([(t) => OrderingTerm.desc(t.startTime)])
+          ..limit(5))
+        .watch();
+  },
+);
+
+final _runTitle = RegExp(r'run|jog', caseSensitive: false);
+
+/// Done status of one day. A run activity (Strava) or a Health Connect
+/// workout titled like a run means the run is done; a lift activity or any
+/// other Health Connect workout means the lift is done.
+DayDone dayDoneFor(
+  String dayKey,
+  List<TrainingActivity> activities,
+  List<WorkoutSummary> workouts,
+) {
+  var run = false;
+  var lift = false;
+  for (final a in activities) {
+    if (a.dayKey != dayKey) continue;
+    if (a.kind == TrainingActivityKind.run.index) {
+      run = true;
+    } else {
+      lift = true;
+    }
+  }
+  for (final w in workouts) {
+    if (_runTitle.hasMatch(w.title)) {
+      run = true;
+    } else {
+      lift = true;
+    }
+  }
+  return DayDone(run: run, lift: lift);
+}
+
+class UpcomingSession {
+  const UpcomingSession(this.session);
+  final PlannedSession session;
+}
+
+/// What the Training tab shows.
+class TrainingView {
+  const TrainingView({
+    required this.today,
+    required this.config,
+    required this.week,
+    required this.nextWeek,
+    required this.done,
+    required this.doneKm,
+    required this.upcoming,
+    required this.newWarnings,
+    required this.regularWarnings,
+  });
+
+  final String today;
+  final PlanConfig config;
+  final WeekPlan week;
+  final WeekPlan nextWeek;
+
+  /// Done status per day key, current and next week.
+  final Map<String, DayDone> done;
+
+  /// Run km logged this week.
+  final double doneKm;
+
+  /// Sessions from today on that are not done yet, in order.
+  final List<PlannedSession> upcoming;
+
+  /// This week's warnings that the regular week doesn't already have (they
+  /// come from one-week changes).
+  final List<PlanWarning> newWarnings;
+  final List<PlanWarning> regularWarnings;
+
+  bool isDone(PlannedSession s) =>
+      sessionDone(s, done[s.dayKey] ?? const DayDone());
+}
+
+final trainingViewProvider = Provider<AsyncValue<TrainingView>>((ref) {
+  final today = dayKeyOf(ref.watch(clockProvider)());
+  final config = ref.watch(trainingConfigProvider);
+  final settings = ref.watch(trainingSettingsProvider);
+  final overrides = ref.watch(trainingOverridesProvider);
+  final weekStart = weekStartOf(today);
+  final nextStart = addDays(weekStart, 7);
+  final end = addDays(nextStart, 6);
+  final acts = ref.watch(trainingActivitiesRangeProvider((weekStart, end)));
+  final hc = ref.watch(activityRangeProvider((weekStart, end)));
+
+  for (final v in <AsyncValue<Object?>>[config, settings, overrides, acts]) {
+    if (v.hasError) return AsyncError(v.error!, v.stackTrace!);
+  }
+  final cfg = config.value;
+  final st = settings.value;
+  final ov = overrides.value;
+  final activities = acts.value;
+  if (cfg == null || st == null || ov == null || activities == null) {
+    return const AsyncLoading();
+  }
+  // Health Connect is optional: while it loads or fails, rely on Strava.
+  final hcDays = {
+    for (final d in hc.value ?? const <DayActivity>[]) d.dayKey: d,
+  };
+
+  WeekPlan build(String start) => buildWeekPlan(
+    config: cfg,
+    weekStart: start,
+    regularFor: st.week.weekFor,
+    overrides: ov,
+  );
+  final week = build(weekStart);
+  final next = build(nextStart);
+
+  final done = <String, DayDone>{};
+  for (final p in [week, next]) {
+    for (final d in p.days) {
+      done[d.dayKey] = dayDoneFor(
+        d.dayKey,
+        activities,
+        hcDays[d.dayKey]?.workouts ?? const [],
+      );
+    }
+  }
+  final doneKm = activities
+      .where(
+        (a) =>
+            a.kind == TrainingActivityKind.run.index &&
+            a.dayKey.compareTo(weekStart) >= 0 &&
+            a.dayKey.compareTo(nextStart) < 0,
+      )
+      .fold<double>(0, (s, a) => s + (a.distanceKm ?? 0));
+
+  final upcoming = <PlannedSession>[
+    for (final p in [week, next])
+      for (final d in p.days)
+        if (d.dayKey.compareTo(today) >= 0)
+          for (final s in d.sessions)
+            if (!sessionDone(s, done[d.dayKey]!)) s,
+  ];
+
+  // Warnings the regular week itself already has are not news every week.
+  final regular = weekWarnings([
+    for (final d in week.days)
+      st.week.weekFor(d.dayKey).itemsOn(startOfDay(d.dayKey).weekday),
+  ], wrap: false);
+  final known = {for (final w in regular) w.message};
+  final fresh = [
+    for (final w in week.warnings)
+      if (!known.contains(w.message)) w,
+  ];
+
+  return AsyncData(
+    TrainingView(
+      today: today,
+      config: cfg,
+      week: week,
+      nextWeek: next,
+      done: done,
+      doneKm: doneKm,
+      upcoming: upcoming,
+      newWarnings: fresh,
+      regularWarnings: regular,
+    ),
+  );
+});
+
+/// Writes to the plan and runs the "plan changed" callbacks after each save.
+class TrainingPlanActions {
+  TrainingPlanActions(this._ref);
+  final Ref _ref;
+
+  AppDatabase get _db => _ref.read(databaseProvider);
+  DateTime get _now => _ref.read(clockProvider)();
+
+  Future<void> _changed() async {
+    for (final cb in _ref.read(trainingPlanChangedProvider)) {
+      try {
+        await cb();
+      } catch (_) {
+        // A failed reschedule must not undo or hide the save.
+      }
+    }
+  }
+
+  Future<void> saveRegularWeek(RegularWeek week, List<String> lifts) async {
+    await writeRegularWeek(
+      _db,
+      today: dayKeyOf(_now),
+      week: week,
+      lifts: lifts,
+    );
+    await _changed();
+  }
+
+  Future<void> setStyle(PlanStyle style) async {
+    await savePlanStyle(_db, style);
+    await _changed();
+  }
+
+  Future<void> setEndDate(String dayKey) async {
+    await saveEndDate(_db, dayKey);
+    await _changed();
+  }
+
+  Future<void> setTimeTrial(bool on) async {
+    await saveTimeTrial(_db, on);
+    await _changed();
+  }
+
+  Future<void> setStartKm(double? km) async {
+    await saveStartKm(_db, km);
+    await _changed();
+  }
+
+  Future<void> setNotifyTime(String hhmm) async {
+    await saveNotifyTime(_db, hhmm);
+    await _changed();
+  }
+
+  Future<void> skip(String plannedDayKey) async {
+    await skipDay(_db, plannedDayKey, _now);
+    await _changed();
+  }
+
+  Future<void> move(String plannedDayKey, String toDayKey) async {
+    await moveDay(_db, plannedDayKey, toDayKey, _now);
+    await _changed();
+  }
+
+  Future<void> swap(String plannedDayKey, String withDayKey) async {
+    await swapDays(_db, plannedDayKey, withDayKey, _now);
+    await _changed();
+  }
+
+  Future<void> undo(String plannedDayKey) async {
+    await clearOverride(_db, plannedDayKey);
+    await _changed();
+  }
+}
+
+final trainingPlanActionsProvider = Provider<TrainingPlanActions>(
+  TrainingPlanActions.new,
+);

@@ -249,9 +249,12 @@ class PlannedSession {
 }
 
 class DayPlan {
-  const DayPlan(this.dayKey, this.sessions);
+  const DayPlan(this.dayKey, this.sessions, [this.skipped = const []]);
   final String dayKey;
   final List<PlannedSession> sessions;
+
+  /// Sessions planned on this day that a skip override removed.
+  final List<PlannedSession> skipped;
 }
 
 enum PlanPhase {
@@ -330,13 +333,14 @@ WeekPlan buildWeekPlan({
 
   final byDay = {for (final o in overrides) o.dayKey: o};
   final out = {for (final d in dayKeys) d: <PlannedSession>[]};
+  final skipped = <String, List<PlannedSession>>{};
   for (final d in dayKeys) {
     final o = byDay[d];
     final to = o?.newDayKey;
     if (o == null || (o.kind != OverrideKind.skip && !out.containsKey(to))) {
       out[d]!.addAll(planned[d]!);
     } else if (o.kind == OverrideKind.skip) {
-      // dropped
+      skipped[d] = planned[d]!;
     } else {
       for (final s in planned[d]!) {
         out[to]!.add(
@@ -377,7 +381,9 @@ WeekPlan buildWeekPlan({
     numWeeks: config.numWeeks,
     phase: phase,
     targetKm: targetKm,
-    days: [for (final d in dayKeys) DayPlan(d, out[d]!)],
+    days: [
+      for (final d in dayKeys) DayPlan(d, out[d]!, skipped[d] ?? const []),
+    ],
     warnings: target == null
         ? const []
         : weekWarnings([
