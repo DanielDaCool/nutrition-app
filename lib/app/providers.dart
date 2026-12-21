@@ -52,6 +52,7 @@ final featureEnabledProvider = Provider.family<bool, AppFeature>((
   ref,
   feature,
 ) {
+  if (feature.retired) return false;
   if (!feature.availableOn(isWeb: ref.watch(isWebProvider))) return false;
   if (!feature.userChoosable) return true;
   final disabled = ref.watch(disabledFeaturesProvider).value;

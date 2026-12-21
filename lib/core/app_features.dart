@@ -27,6 +27,7 @@ enum AppFeature {
   /// The Recipes tab in the bottom navigation.
   recipes(
     storageKey: 'recipes',
+    retired: true,
     label: 'Recipes',
     description: 'The Recipes tab in the bottom bar.',
   ),
@@ -34,6 +35,7 @@ enum AppFeature {
   /// The "Was yesterday complete?" prompt on Today.
   yesterdayPrompt(
     storageKey: 'yesterdayPrompt',
+    retired: true,
     label: 'Yesterday check',
     description:
         'The "Was yesterday complete?" question on Today that offers to '
@@ -112,6 +114,7 @@ enum AppFeature {
   /// The walk reminder setting in Settings and its evening notification.
   walkReminders(
     storageKey: 'walkReminders',
+    retired: true,
     label: 'Walk reminder',
     description:
         'The walk reminder setting in Settings and its evening notification.',
@@ -143,6 +146,7 @@ enum AppFeature {
   /// Saved tab when adding food, and logging a serving of a recipe.
   savedMeals(
     storageKey: 'savedMeals',
+    retired: true,
     label: 'Saved meals',
     description:
         'Save a meal from its menu on Today, add it again in one tap from '
@@ -161,6 +165,7 @@ enum AppFeature {
   /// "Export as CSV" in Settings.
   csvExport(
     storageKey: 'csvExport',
+    retired: true,
     label: 'CSV export',
     description:
         'The "Export as CSV" row in Settings that shares your food log, '
@@ -182,6 +187,7 @@ enum AppFeature {
     required this.description,
     this.androidOnly = false,
     this.userChoosable = true,
+    this.retired = false,
   });
 
   /// Stable id of the feature. Never rename.
@@ -202,11 +208,16 @@ enum AppFeature {
   /// (backups, for one).
   final bool userChoosable;
 
+  /// True for a feature whose code was removed. The value stays (values are
+  /// never removed or renamed, and old backups may name its key) but it is
+  /// never listed in Choose features and is always off.
+  final bool retired;
+
   /// Whether the feature exists at all on this platform.
   bool availableOn({required bool isWeb}) => !(androidOnly && isWeb);
 
   /// Whether the user can see and switch this feature on this platform: it
-  /// exists here and is [userChoosable]. Choose features lists exactly these.
+  /// exists here, isn't [retired] and is [userChoosable]. Choose features lists exactly these.
   bool choosableOn({required bool isWeb}) =>
-      userChoosable && availableOn(isWeb: isWeb);
+      !retired && userChoosable && availableOn(isWeb: isWeb);
 }
