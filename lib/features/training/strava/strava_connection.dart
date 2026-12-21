@@ -119,12 +119,14 @@ class StravaController extends Notifier<StravaStatus> {
           (await _store.clientId()) != null &&
           (await _store.clientSecret()) != null;
       final connected = (await _store.tokens()) != null;
+      if (!ref.mounted) return;
       state = state.copyWith(
         loaded: true,
         configured: configured,
         connected: connected,
       );
     } catch (_) {
+      if (!ref.mounted) return;
       state = state.copyWith(loaded: true);
     }
   }
