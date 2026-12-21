@@ -51,14 +51,12 @@ The dashboard image above is a full-length capture from the dashboard redesign p
   logged intake and weight trend, with a weekly check-in and check-in history
   ([how it works](#how-the-calorie-recommendation-works)).
   `lib/features/targets/`, spec in [`docs/engine.md`](docs/engine.md)
-- **Steps and workouts (Android):** Health Connect sync, manual exercise entry, step goal and walk
-  reminder. `lib/features/activity/`
-- **Recipes:** a bundled recipe catalog with search, filters and recommendations, and logging a
-  serving. `lib/features/recipes/`
+- **Steps and workouts (Android):** Health Connect sync, manual exercise entry and step goal.
+  `lib/features/activity/`
 - **Dashboard:** charts over time, e.g. average weekly intake against target.
   `lib/features/dashboard/`
-- **Backups and export:** JSON backup and restore, plus CSV export of the food log, weigh-ins or
-  targets. `lib/features/settings/` (`data_export.dart`, `data_import.dart`, `csv_export.dart`)
+- **Backups and export:** JSON backup and restore. `lib/features/settings/` (`data_export.dart`,
+  `data_import.dart`)
 - **Choose features:** optional parts of the app can be switched off in Settings.
   `lib/core/app_features.dart`, `lib/features/settings/choose_features_screen.dart`
 - **Close the day:** an evening prompt to mark the day "fully logged", since only fully logged days
@@ -93,11 +91,10 @@ lib/
     food/                 Open Food Facts + USDA clients, food log, add-food screens, meal text parser
     targets/              calorie engine, current targets, weekly check-in
     settings/             profile and goals, backups (export and import)
-    activity/             Health Connect sync (steps, workouts), manual exercise, step goal, walk reminder
+    activity/             Health Connect sync (steps, workouts), manual exercise, step goal
     weight/               weigh-ins, trend chart
     today/                Today screen
     dashboard/            charts over time
-    recipes/              bundled recipe catalog, search/filters, recommendations
 test/                     unit, provider and widget tests (in-memory database)
 docs/                     plan, calorie engine spec, product research, and the user manual's source
 ```
