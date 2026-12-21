@@ -936,7 +936,7 @@ void main() {
     await tester.tap(find.byKey(const Key('chooseFeaturesTile')));
     await tester.pumpAndSettle();
     expect(find.byType(ChooseFeaturesScreen), findsOneWidget);
-    expect(find.byKey(const Key('feature-recipes')), findsOneWidget);
+    expect(find.byKey(const Key('feature-dashboard')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
