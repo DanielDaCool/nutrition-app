@@ -25,6 +25,21 @@ Future<String> _defaultLauncher(String url) => FlutterWebAuth2.authenticate(
   callbackUrlScheme: stravaCallbackScheme,
 );
 
+/// Registers and cancels the hourly background sync. Replaced in tests.
+class TrainingScheduler {
+  const TrainingScheduler({required this.register, required this.cancel});
+
+  final Future<void> Function() register;
+  final Future<void> Function() cancel;
+}
+
+final trainingSchedulerProvider = Provider<TrainingScheduler>(
+  (ref) => const TrainingScheduler(
+    register: registerTrainingBackgroundSync,
+    cancel: cancelTrainingBackgroundSync,
+  ),
+);
+
 final stravaStoreProvider = Provider<StravaStore>((ref) => SecureStravaStore());
 
 final stravaHttpClientProvider = Provider<http.Client>((ref) => http.Client());
@@ -136,7 +151,7 @@ class StravaController extends Notifier<StravaStatus> {
       await api.exchangeCode(code);
       await writeTrainingKey(_db, TrainingKeys.stravaConnected, '1');
       state = state.copyWith(connected: true);
-      unawaited(registerTrainingBackgroundSync());
+      unawaited(ref.read(trainingSchedulerProvider).register());
       unawaited(syncNow());
     } on StravaException catch (e) {
       state = state.copyWith(message: () => e.message);
@@ -149,7 +164,7 @@ class StravaController extends Notifier<StravaStatus> {
   Future<void> disconnect() async {
     await _store.clearTokens();
     await deleteTrainingKey(_db, TrainingKeys.stravaConnected);
-    unawaited(cancelTrainingBackgroundSync());
+    unawaited(ref.read(trainingSchedulerProvider).cancel());
     state = state.copyWith(connected: false);
   }
 
@@ -157,7 +172,7 @@ class StravaController extends Notifier<StravaStatus> {
   Future<void> removeClient() async {
     await _store.clearAll();
     await deleteTrainingKey(_db, TrainingKeys.stravaConnected);
-    unawaited(cancelTrainingBackgroundSync());
+    unawaited(ref.read(trainingSchedulerProvider).cancel());
     state = state.copyWith(configured: false, connected: false);
   }
 
