@@ -42,4 +42,19 @@ class TrainingKeys {
 
   /// "HH:mm" of the daily session notification. Absent = 07:00.
   static const notifyTime = 'training.notifyTime';
+
+  /// "1" while the daily session notification is switched on. Absent = off.
+  static const notifyEnabled = 'training.notifyEnabled';
+
+  /// Day key of the last day a session notification was posted.
+  static const lastNotified = 'training.lastNotified';
+
+  /// Id of the device calendar the sessions are written to.
+  static const calendarId = 'training.calendarId';
+
+  /// JSON list of the calendar events the app wrote (see calendar_logic.dart).
+  static const calendarEvents = 'training.calendarEvents';
+
+  /// Day key of the last calendar rewrite (once a day on app open).
+  static const calendarSyncedOn = 'training.calendarSyncedOn';
 }
