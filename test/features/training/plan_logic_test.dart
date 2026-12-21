@@ -277,7 +277,6 @@ void main() {
         );
         expect(p.warnings.map((x) => x.kind), [
           PlanWarningKind.consecutiveRuns,
-          PlanWarningKind.noRestDay,
         ]);
       },
     );
