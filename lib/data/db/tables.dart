@@ -187,6 +187,74 @@ class TargetHistory extends Table {
   DateTimeColumn get createdAt => dateTime()();
 }
 
+/// Runs and weight-training sessions copied from Strava (area F, training).
+/// `id` is the Strava activity id, so a re-sync replaces rather than doubles.
+@TableIndex(name: 'training_activities_day_idx', columns: {#dayKey})
+class TrainingActivities extends Table {
+  IntColumn get id => integer()();
+  TextColumn get dayKey => text()();
+  DateTimeColumn get startTime => dateTime()();
+
+  /// 0 = run, 1 = lift (see TrainingActivityKind in lib/features/training).
+  IntColumn get kind => integer()();
+  TextColumn get name => text()();
+  IntColumn get movingSeconds => integer()();
+
+  /// Runs only; null for lifts.
+  RealColumn get distanceKm => real().nullable()();
+  RealColumn get avgHeartRate => real().nullable()();
+  RealColumn get maxHeartRate => real().nullable()();
+
+  /// Runs only: JSON list of 5 numbers, seconds spent in each heart-rate
+  /// zone (zone 1 first). Null when there was no heart-rate stream.
+  TextColumn get zoneSecondsJson => text().nullable()();
+  DateTimeColumn get syncedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// One set of one exercise, parsed from the Hevy text in a lift activity's
+/// Strava description. Deleted and rewritten whenever the activity re-syncs.
+@TableIndex(name: 'lift_sets_activity_idx', columns: {#activityId})
+class LiftSets extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get activityId => integer().references(
+    TrainingActivities,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+  TextColumn get dayKey => text()();
+  TextColumn get exerciseName => text()();
+
+  /// Position within the exercise, from 1.
+  IntColumn get setNumber => integer()();
+  RealColumn get weightKg => real()();
+  IntColumn get reps => integer()();
+}
+
+/// A one-week change to the regular training week: skip a session, or move
+/// or swap it. `dayKey` is the planned day it applies to; one row per day.
+/// Swapping two days is two rows, each pointing at the other. Written by the
+/// training plan screens (PR 4); the table is created now so there is only
+/// one migration.
+@TableIndex(
+  name: 'training_overrides_day_idx',
+  columns: {#dayKey},
+  unique: true,
+)
+class TrainingOverrides extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get dayKey => text()();
+
+  /// 0 = skip, 1 = move, 2 = swap.
+  IntColumn get kind => integer()();
+
+  /// Day the session moves to (move and swap); null for skip.
+  TextColumn get newDayKey => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+}
+
 /// Small key/value store for sync cursors and app state.
 class KeyValues extends Table {
   TextColumn get key => text()();

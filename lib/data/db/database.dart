@@ -24,6 +24,9 @@ part 'database.g.dart';
     DailySteps,
     Workouts,
     ManualExercises,
+    TrainingActivities,
+    LiftSets,
+    TrainingOverrides,
     TargetHistory,
     KeyValues,
   ],
@@ -48,7 +51,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -56,11 +59,32 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (m, from, to) async {
       if (from < 2) await _addManualExercises(m);
       if (from < 3) await _addGoalDirection(m);
+      if (from < 4) await _addTrainingTables(m);
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// v3 -> v4. Adds the training tables (Strava sync, lift sets, one-week
+  /// plan overrides). Guarded so a half-applied run can be repeated.
+  Future<void> _addTrainingTables(Migrator m) async {
+    final existing = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    ).map((r) => r.read<String>('name')).get();
+    if (!existing.contains('training_activities')) {
+      await m.createTable(trainingActivities);
+      await m.createIndex(trainingActivitiesDayIdx);
+    }
+    if (!existing.contains('lift_sets')) {
+      await m.createTable(liftSets);
+      await m.createIndex(liftSetsActivityIdx);
+    }
+    if (!existing.contains('training_overrides')) {
+      await m.createTable(trainingOverrides);
+      await m.createIndex(trainingOverridesDayIdx);
+    }
+  }
 
   /// v2 -> v3. Adds Profiles.goalDirection (defaults to 0 = lose, so existing
   /// profiles keep losing toward their goal weight unchanged).
