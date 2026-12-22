@@ -305,6 +305,42 @@ void main() {
     expect(await readTrainingKey(db, TrainingKeys.lastSyncError), isNotNull);
   });
 
+  test('a rejected refresh uses tokens another isolate just saved', () async {
+    await store.saveTokens(
+      StravaTokens(
+        accessToken: 'old',
+        refreshToken: 'r1',
+        expiresAt: _now.subtract(const Duration(minutes: 5)),
+      ),
+    );
+    final client = MockClient((req) async {
+      if (req.url.path == '/oauth/token') {
+        // Meanwhile the background sync refreshed and saved new tokens.
+        await store.saveTokens(
+          StravaTokens(
+            accessToken: 'bg',
+            refreshToken: 'r9',
+            expiresAt: _now.add(const Duration(hours: 5)),
+          ),
+        );
+        return http.Response('{}', 400);
+      }
+      return http.Response('[]', 200);
+    });
+    final api = StravaApi(client: client, store: store, now: () => _now);
+    expect(await api.validAccessToken(), 'bg');
+    expect((await store.tokens())!.refreshToken, 'r9');
+  });
+
+  test('authorize url carries the state when given', () {
+    final api = StravaApi(
+      client: MockClient((_) async => http.Response('', 500)),
+      store: store,
+      now: () => _now,
+    );
+    expect(api.authorizeUri('1', state: 'abc').queryParameters['state'], 'abc');
+  });
+
   test('rate limit is reported and the cursor does not move', () async {
     final f = _Fake(activities: [_run(1)])..status = 429;
     final r = await syncFor(f).sync();
