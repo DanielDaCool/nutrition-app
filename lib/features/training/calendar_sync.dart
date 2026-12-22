@@ -24,7 +24,11 @@ class DeviceCalendarInfo {
 }
 
 abstract class CalendarGateway {
+  /// Asks the user (explicit actions only).
   Future<bool> requestPermission();
+
+  /// Whether access is already granted. Never prompts.
+  Future<bool> hasPermission();
   Future<List<DeviceCalendarInfo>> writableCalendars();
 
   /// Returns the new event's id, or null when it couldn't be created.
@@ -33,7 +37,8 @@ abstract class CalendarGateway {
 }
 
 /// Brings the calendar in line with the plan. No-op while the feature is off
-/// or no calendar is chosen. [force] skips the once-a-day check. Never throws.
+/// or no calendar is chosen, or calendar access isn't granted (this never asks
+/// for it: the user grants it when choosing a calendar). [force] skips the once-a-day check. Never throws.
 Future<void> syncCalendar(
   AppDatabase db,
   CalendarGateway gateway,
@@ -56,7 +61,7 @@ Future<void> syncCalendar(
         await readTrainingKey(db, TrainingKeys.calendarSyncedOn) == today) {
       return;
     }
-    if (!await gateway.requestPermission()) return;
+    if (!await gateway.hasPermission()) return;
 
     var written = WrittenEvents.parse(
       await readTrainingKey(db, TrainingKeys.calendarEvents),
@@ -70,22 +75,38 @@ Future<void> syncCalendar(
     }
 
     final sessions = await loadPlannedSessions(db, fromDayKey: today);
-    final diff = diffEvents(written.events, buildEventSpecs(sessions, now));
-    final kept = [...diff.keep];
-    for (final e in diff.delete) {
-      await gateway.deleteEvent(calendarId, e.eventId);
-    }
-    for (final spec in diff.create) {
-      final id = await gateway.createEvent(calendarId, spec);
-      if (id != null) {
-        kept.add(WrittenEvent(eventId: id, signature: spec.signature));
-      }
-    }
-    await writeTrainingKey(
+    final diff = diffEvents(
+      written.events,
+      buildEventSpecs(sessions, now),
+      today,
+    );
+    // Events still to delete stay tracked until they are really gone.
+    final kept = [...diff.keep, ...diff.delete];
+    Future<void> save() => writeTrainingKey(
       db,
       TrainingKeys.calendarEvents,
       WrittenEvents(calendarId: calendarId, events: kept).toJsonString(),
     );
+    // Saved after every change so an abort never orphans an event.
+    await save();
+    for (final e in diff.delete) {
+      await gateway.deleteEvent(calendarId, e.eventId);
+      kept.remove(e);
+      await save();
+    }
+    for (final spec in diff.create) {
+      final id = await gateway.createEvent(calendarId, spec);
+      if (id != null) {
+        kept.add(
+          WrittenEvent(
+            eventId: id,
+            signature: spec.signature,
+            day: spec.dayKey,
+          ),
+        );
+        await save();
+      }
+    }
     await writeTrainingKey(db, TrainingKeys.calendarSyncedOn, today);
   } catch (_) {
     // Retried on the next change or app open.

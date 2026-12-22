@@ -27,16 +27,19 @@ class TrainingChartData {
   bool get isEmpty => runs.isEmpty && sets.isEmpty;
 }
 
-final _windowProvider = Provider<(List<String> weeks, String firstWeek)>((ref) {
-  final today = dayKeyOf(ref.read(clockProvider)());
-  final lastWeek = weekStartOf(today);
-  final firstWeek = addDays(lastWeek, -7 * (trainingChartWeeks - 1));
-  return (weekStartsBetween(firstWeek, lastWeek), firstWeek);
-});
+/// The shown weeks. Computed from the clock when (re)built: invalidate it
+/// when the day changes (the app does on resume).
+final trainingChartWindowProvider =
+    Provider<(List<String> weeks, String firstWeek)>((ref) {
+      final today = dayKeyOf(ref.read(clockProvider)());
+      final lastWeek = weekStartOf(today);
+      final firstWeek = addDays(lastWeek, -7 * (trainingChartWeeks - 1));
+      return (weekStartsBetween(firstWeek, lastWeek), firstWeek);
+    });
 
 final _runsProvider = StreamProvider<List<RunPoint>>((ref) {
   final db = ref.watch(databaseProvider);
-  final firstWeek = ref.watch(_windowProvider).$2;
+  final firstWeek = ref.watch(trainingChartWindowProvider).$2;
   final query = db.select(db.trainingActivities)
     ..where(
       (t) =>
@@ -61,7 +64,7 @@ final _runsProvider = StreamProvider<List<RunPoint>>((ref) {
 
 final _setsProvider = StreamProvider<List<SetPoint>>((ref) {
   final db = ref.watch(databaseProvider);
-  final firstWeek = ref.watch(_windowProvider).$2;
+  final firstWeek = ref.watch(trainingChartWindowProvider).$2;
   final query = db.select(db.liftSets)
     ..where((t) => t.dayKey.isBiggerOrEqualValue(firstWeek));
   return query.watch().map(
@@ -90,7 +93,11 @@ final trainingChartDataProvider = Provider<AsyncValue<TrainingChartData>>((
   final s = sets.value;
   if (r == null || s == null) return const AsyncLoading();
   return AsyncData(
-    TrainingChartData(weeks: ref.watch(_windowProvider).$1, runs: r, sets: s),
+    TrainingChartData(
+      weeks: ref.watch(trainingChartWindowProvider).$1,
+      runs: r,
+      sets: s,
+    ),
   );
 });
 

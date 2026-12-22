@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nutrition_app/app/providers.dart';
 import 'package:nutrition_app/core/app_features.dart';
 import 'package:nutrition_app/data/db/database.dart';
+import 'package:nutrition_app/features/training/training_chart_providers.dart';
 import 'package:nutrition_app/features/training/widgets/training_charts.dart';
 
 import '../../helpers/test_db.dart';
@@ -85,6 +86,7 @@ Future<void> addLift(AppDatabase db) async {
 }
 
 void main() {
+  windowTests();
   late AppDatabase db;
   setUp(() => db = openTestDatabase());
   tearDown(() => db.close());
@@ -149,5 +151,20 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
+  });
+}
+
+void windowTests() {
+  test('the chart window follows the clock after it is invalidated', () async {
+    var now = DateTime(2027, 1, 9, 12); // Saturday, week of Sun 2027-01-03
+    final container = ProviderContainer(
+      overrides: [clockProvider.overrideWithValue(() => now)],
+    );
+    addTearDown(container.dispose);
+    expect(container.read(trainingChartWindowProvider).$1.last, '2027-01-03');
+    now = DateTime(2027, 1, 12, 12); // next week
+    expect(container.read(trainingChartWindowProvider).$1.last, '2027-01-03');
+    container.invalidate(trainingChartWindowProvider);
+    expect(container.read(trainingChartWindowProvider).$1.last, '2027-01-10');
   });
 }

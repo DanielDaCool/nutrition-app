@@ -249,6 +249,8 @@ void main() {
 
       // Saturday -> Run 2: Sat run, Sun is rest now, so no legs warning;
       // Wed long run + Thu... put Thursday on Run 2 for the consecutive warning
+      // (Run 2 is on Friday by default and can only be on one day: move it.)
+      await pick(tester, 'dropdown-5-0', 'Rest');
       await pick(tester, 'dropdown-4-0', 'Run 2');
       expect(find.textContaining('consecutive days'), findsOneWidget);
 
@@ -260,6 +262,22 @@ void main() {
       expect(week.rowsOn(7).single.kind, WeekItemKind.rest);
       expect(week.rowsOn(4).single.kind, WeekItemKind.run2);
       expect(s.week.weekFor('2027-01-05'), defaultRegularWeek);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('long run on two days blocks saving', (tester) async {
+      tall(tester);
+      await tester.pumpWidget(app(db, home: const EditWeekScreen()));
+      await settle(tester);
+      expect(find.byKey(const Key('duplicateError')), findsNothing);
+      await pick(tester, 'dropdown-4-0', 'Long run');
+      expect(find.text('Long run can only be on one day'), findsOneWidget);
+      final save = tester.widget<FilledButton>(
+        find.byKey(const Key('saveWeek')),
+      );
+      expect(save.onPressed, isNull);
+      await pick(tester, 'dropdown-4-0', 'Rest');
+      expect(find.byKey(const Key('duplicateError')), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 

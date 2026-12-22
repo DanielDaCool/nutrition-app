@@ -115,15 +115,17 @@ class StravaApi {
     }
   }
 
-  /// Activities that started after [after], newest first (one page of up to
+  /// Activities that started after [after] (one 1-based [page] of up to
   /// [perPage]).
   Future<List<Map<String, dynamic>>> listActivities({
     required DateTime after,
     int perPage = 100,
+    int page = 1,
   }) async {
     final json = await _get('/api/v3/athlete/activities', {
       'after': (after.millisecondsSinceEpoch ~/ 1000).toString(),
       'per_page': '$perPage',
+      'page': '$page',
     });
     if (json is! List) throw const StravaException('Unexpected Strava reply.');
     return [
