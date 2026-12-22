@@ -125,7 +125,8 @@ void main() {
         db,
         store,
         client: client,
-        launcher: (url) async => 'healthapp://localhost?state=&code=thecode',
+        launcher: (url) async =>
+            'healthapp://localhost?state=${Uri.parse(url).queryParameters['state']}&code=thecode',
       ),
     );
     await settle(tester);
@@ -159,6 +160,68 @@ void main() {
     for (final kv in await db.select(db.keyValues).get()) {
       expect(kv.value, isNot(contains('sek')));
     }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a callback with the wrong state is rejected', (tester) async {
+    tallScreen(tester);
+    final db = openTestDatabase();
+    addTearDown(db.close);
+    final store = MemoryStravaStore();
+    await store.saveClient('1', 's');
+    String? sentState;
+    await tester.pumpWidget(
+      app(
+        db,
+        store,
+        launcher: (url) async {
+          sentState = Uri.parse(url).queryParameters['state'];
+          return 'healthapp://localhost?state=forged&code=thecode';
+        },
+      ),
+    );
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('stravaConnect')));
+    await settle(tester);
+    expect(sentState, isNotEmpty);
+    expect(await store.tokens(), isNull);
+    expect(await readTrainingKey(db, TrainingKeys.stravaConnected), isNull);
+    expect(find.textContaining('could not be verified'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a restored connected flag without tokens is dropped', (
+    tester,
+  ) async {
+    tallScreen(tester);
+    final db = openTestDatabase();
+    addTearDown(db.close);
+    await writeTrainingKey(db, TrainingKeys.stravaConnected, '1');
+    var cancelled = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          clockProvider.overrideWithValue(() => _now),
+          stravaStoreProvider.overrideWithValue(MemoryStravaStore()),
+          trainingSchedulerProvider.overrideWithValue(
+            TrainingScheduler(
+              register: () async {},
+              cancel: () async => cancelled++,
+            ),
+          ),
+          featureEnabledProvider.overrideWith((ref, f) => true),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: TrainingSettingsSection()),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    expect(await readTrainingKey(db, TrainingKeys.stravaConnected), isNull);
+    expect(cancelled, 1);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -46,7 +46,7 @@ class StravaApi {
   int requestCount = 0;
 
   /// The login page to open in the browser.
-  Uri authorizeUri(String clientId) => _base.replace(
+  Uri authorizeUri(String clientId, {String? state}) => _base.replace(
     path: '/oauth/authorize',
     queryParameters: {
       'client_id': clientId,
@@ -54,6 +54,7 @@ class StravaApi {
       'response_type': 'code',
       'approval_prompt': 'auto',
       'scope': 'read,activity:read_all',
+      'state': ?state,
     },
   );
 
@@ -105,6 +106,24 @@ class StravaApi {
       return fresh.accessToken;
     } on StravaException catch (e) {
       if (e.statusCode == 400 || e.statusCode == 401) {
+        // Another isolate (the background sync) may have refreshed and saved
+        // new tokens while ours was in flight: the old refresh token is then
+        // spent. Use theirs; only clear if nothing changed.
+        final latest = await store.tokens();
+        if (latest != null && latest.refreshToken != t.refreshToken) {
+          if (latest.expiresAt.isAfter(now().add(const Duration(minutes: 1)))) {
+            return latest.accessToken;
+          }
+          throw const StravaException(
+            "Strava login was just refreshed elsewhere. Try again.",
+          );
+        }
+        if (latest == null) {
+          throw const StravaException(
+            'Not connected to Strava.',
+            needsReconnect: true,
+          );
+        }
         await store.clearTokens();
         throw const StravaException(
           'Strava login expired. Connect again.',

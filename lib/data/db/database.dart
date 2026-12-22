@@ -47,6 +47,12 @@ class AppDatabase extends _$AppDatabase {
             sqlite3Wasm: Uri.parse('sqlite3.wasm'),
             driftWorker: Uri.parse('drift_worker.js'),
           ),
+          // The hourly Strava sync opens its own connection in another
+          // isolate: wait for a concurrent write instead of failing with
+          // "database is locked".
+          native: DriftNativeOptions(
+            setup: (db) => db.execute('PRAGMA busy_timeout = 5000'),
+          ),
         ),
       );
 
