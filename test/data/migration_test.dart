@@ -168,6 +168,14 @@ void main() {
           ),
         );
     expect(await db.select(db.liftSets).get(), hasLength(1));
+    final idx = await db
+        .customSelect(
+          "SELECT sql FROM sqlite_master WHERE type = 'index' "
+          "AND name = 'training_overrides_day_idx'",
+        )
+        .get();
+    expect(idx, hasLength(1));
+    expect(idx.single.read<String>('sql').toUpperCase(), contains('UNIQUE'));
   }
 
   test('v3 install without the training tables gets them', () async {

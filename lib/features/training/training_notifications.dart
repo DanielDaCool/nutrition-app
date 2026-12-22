@@ -8,8 +8,11 @@ import '../../core/app_features.dart';
 import '../../core/day_key.dart';
 import '../../core/feature_choices_repository.dart';
 import '../../data/db/database.dart';
+import '../../domain/models.dart';
 import 'notify_logic.dart';
+import 'plan_logic.dart';
 import 'plan_loader.dart';
+import 'plan_providers.dart' show dayDoneFor;
 import 'plan_repository.dart';
 import 'training_background.dart';
 import 'training_kinds.dart';
@@ -100,6 +103,25 @@ Future<bool> runNotifyCheck(
       ))
         if (s.dayKey == today) s,
     ];
+    // Nothing left to remind about once everything planned today is done.
+    final acts = await (db.select(
+      db.trainingActivities,
+    )..where((t) => t.dayKey.equals(today))).get();
+    final works = [
+      for (final w in await (db.select(
+        db.workouts,
+      )..where((t) => t.dayKey.equals(today))).get())
+        WorkoutSummary(
+          id: w.id,
+          title: w.title,
+          start: w.startTime,
+          end: w.endTime,
+        ),
+    ];
+    final done = dayDoneFor(today, acts, works);
+    if (sessions.isNotEmpty && sessions.every((s) => sessionDone(s, done))) {
+      return false;
+    }
     final settings = await readTrainingSettings(db);
     final due = shouldNotifyNow(
       now: now,

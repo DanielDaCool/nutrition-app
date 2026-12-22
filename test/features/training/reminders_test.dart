@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nutrition_app/data/db/database.dart';
 import 'package:nutrition_app/core/feature_choices_repository.dart';
@@ -247,6 +248,26 @@ void main() {
             KeyValuesCompanion.insert(
               key: disabledFeaturesKey,
               value: 'training',
+            ),
+          );
+      expect(await runNotifyCheck(db, wed, n), isFalse);
+      expect(n.shown, isEmpty);
+    });
+
+    test('no notification once today\'s session is already done', () async {
+      final n = FakeNotifier();
+      await writeTrainingKey(db, TrainingKeys.notifyEnabled, '1');
+      await db
+          .into(db.trainingActivities)
+          .insert(
+            TrainingActivitiesCompanion.insert(
+              id: const Value(1),
+              dayKey: '2027-01-06',
+              startTime: DateTime(2027, 1, 6, 7),
+              kind: 0,
+              name: 'Morning run',
+              movingSeconds: 3000,
+              syncedAt: wed,
             ),
           );
       expect(await runNotifyCheck(db, wed, n), isFalse);
