@@ -12,23 +12,17 @@ import 'app/app.dart';
 import 'app/providers.dart';
 import 'core/persistent_storage.dart';
 import 'data/db/database.dart';
-import 'features/activity/walk_reminder_background.dart';
-import 'features/activity/walk_reminder_notifications.dart';
+import 'features/activity/legacy_walk_reminder.dart';
 
 /// Opens the SQLite database and injects it via [databaseProvider].
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final db = AppDatabase.defaults();
-  // Notifications and background work are Android plugins with no web
-  // implementation; calling them on web throws before runApp.
+  // Background work is an Android plugin with no web implementation. The
+  // walk reminder is gone: cancel the job older installs may still have.
   if (!kIsWeb) {
-    await initWalkReminderNotifications();
-    // POST_NOTIFICATIONS is an app-wide permission, not per-channel — this used
-    // to only be requested when the user enabled the walk reminder, so anyone
-    // who never touched that setting never got asked, and the lock-screen
-    // notification silently never showed. Ask once at startup instead.
-    await requestWalkReminderPermission();
-    await Workmanager().initialize(walkReminderCallbackDispatcher);
+    await Workmanager().initialize(legacyCallbackDispatcher);
+    await cancelLegacyWalkReminder();
   }
   // The whole database lives in browser storage on web; ask the browser not
   // to evict it. Not awaited, so it can never delay or break startup.

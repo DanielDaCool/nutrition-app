@@ -22,7 +22,6 @@ import 'close_day_logic.dart';
 import 'widgets/calorie_card.dart';
 import 'widgets/close_day_prompt.dart';
 import 'widgets/quick_weigh_in.dart';
-import 'widgets/yesterday_prompt.dart';
 
 /// Today tab for the day in `selectedDayProvider`. Arrows move a day at a
 /// time but never past today; the calendar icon jumps to any past day;
@@ -107,17 +106,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final showActivity =
         ref.watch(featureEnabledProvider(AppFeature.activity)) ||
         ref.watch(featureEnabledProvider(AppFeature.workouts));
-    final showYesterdayPrompt = ref.watch(
-      featureEnabledProvider(AppFeature.yesterdayPrompt),
-    );
-
     final showCloseDayPrompt = ref.watch(
       featureEnabledProvider(AppFeature.closeDayPrompt),
     );
-    // At most one prompt card at a time: the yesterday question goes first.
-    final yesterdayPromptShowing =
-        showYesterdayPrompt && ref.watch(yesterdayPromptVisibleProvider(today));
-    final closeDay = isToday && showCloseDayPrompt && !yesterdayPromptShowing
+    final closeDay = isToday && showCloseDayPrompt
         ? showCloseDay(
             now: ref.read(clockProvider)(),
             todayKey: today,
@@ -189,7 +181,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             ),
             const SizedBox(height: 4),
           ],
-          if (isToday && showYesterdayPrompt) YesterdayPrompt(today: today),
           if (closeDay) CloseDayPrompt(today: today),
           if (isToday && weight != null) weight,
           CalorieCard(dayKey: dayKey),

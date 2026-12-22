@@ -18,12 +18,8 @@ import 'package:nutrition_app/core/update_check_repository.dart';
 import 'package:nutrition_app/data/db/database.dart';
 import 'package:nutrition_app/domain/models.dart';
 import 'package:nutrition_app/features/activity/activity_providers.dart';
-import 'package:nutrition_app/features/activity/walk_reminder_providers.dart';
-import 'package:nutrition_app/features/activity/walk_reminder_repository.dart';
-import 'package:nutrition_app/features/activity/walk_reminder_scheduler.dart';
 import 'package:nutrition_app/features/dashboard/dashboard_providers.dart';
 import 'package:nutrition_app/features/dashboard/dashboard_screen.dart';
-import 'package:nutrition_app/features/recipes/recipes_screen.dart';
 import 'package:nutrition_app/features/settings/settings_screen.dart';
 import 'package:nutrition_app/features/settings/setup_screen.dart';
 import 'package:nutrition_app/features/today/today_screen.dart';
@@ -302,107 +298,63 @@ void main() {
   int selectedIndex(WidgetTester tester) =>
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
 
-  testWidgets('the Recipes tab is there by default', (tester) async {
-    tallScreen(tester);
-    final db = openTestDatabase();
-    addTearDown(db.close);
-    await tester.runAsync(() => seedProfile(db));
-    await tester.pumpWidget(app(db));
-    await settle(tester);
-    expect(find.byType(NavigationDestination), findsNWidgets(5));
-    expect(destination('Recipes'), findsOneWidget);
-    expect(find.byType(RecipesScreen, skipOffstage: false), findsOneWidget);
+  testWidgets(
+    'hiding Dashboard while on Settings keeps Settings and its state',
+    (tester) async {
+      tallScreen(tester);
+      final db = openTestDatabase();
+      addTearDown(db.close);
+      await tester.runAsync(() => seedProfile(db));
+      await tester.pumpWidget(app(db, extra: [dashboardGate]));
+      await settle(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(NavigationBar)),
+      );
 
-    await tester.tap(destination('Recipes'));
-    await settle(tester);
-    expect(selectedIndex(tester), 3);
-    expect(find.byType(RecipesScreen), findsOneWidget);
-    await unmount(tester);
-  });
+      await tester.tap(destination('Settings'));
+      await settle(tester);
+      expect(selectedIndex(tester), 3);
+      // Put the profile form into a state that a rebuilt Settings would lose.
+      await tester.tap(find.byKey(const Key('editProfile')));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('goalWeightKg')), '71');
+      final formState = tester.state(find.byKey(const Key('profileForm')));
 
-  testWidgets('the Recipes tab is left out when switched off', (tester) async {
-    tallScreen(tester);
-    final db = openTestDatabase();
-    addTearDown(db.close);
-    await tester.runAsync(() => seedProfile(db));
-    await tester.pumpWidget(
-      app(
-        db,
-        extra: [
-          featureEnabledProvider.overrideWith(
-            (ref, f) => f != AppFeature.recipes,
-          ),
-        ],
-      ),
-    );
-    await settle(tester);
-    expect(find.byType(NavigationDestination), findsNWidgets(4));
-    expect(destination('Recipes'), findsNothing);
-    expect(find.byType(RecipesScreen, skipOffstage: false), findsNothing);
+      container.read(_dashboardShown.notifier).set(false);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(destination('Dashboard'), findsNothing);
+      expect(find.byType(NavigationDestination), findsNWidgets(3));
+      expect(find.byType(DashboardScreen, skipOffstage: false), findsNothing);
+      // Still on Settings (now the 3rd tab), with the same form state.
+      expect(selectedIndex(tester), 2);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(
+        tester.state(find.byKey(const Key('profileForm'))),
+        same(formState),
+      );
+      expect(find.byKey(const Key('saveProfile')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('goalWeightKg')))
+            .controller!
+            .text,
+        '71',
+      );
 
-    // The remaining tabs still open the right screens.
-    await tester.tap(destination('Settings'));
-    await settle(tester);
-    expect(selectedIndex(tester), 3);
-    expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(find.byKey(const Key('profileForm')), findsOneWidget);
-    await tester.tap(destination('Dashboard'));
-    await settle(tester);
-    expect(find.byType(DashboardScreen), findsOneWidget);
-    expect(find.byType(SettingsScreen), findsNothing);
-    await unmount(tester);
-  });
-
-  testWidgets('hiding Recipes while on Settings keeps Settings and its state', (
-    tester,
-  ) async {
-    tallScreen(tester);
-    final db = openTestDatabase();
-    addTearDown(db.close);
-    await tester.runAsync(() => seedProfile(db));
-    await tester.pumpWidget(app(db, extra: [recipesGate]));
-    await settle(tester);
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(NavigationBar)),
-    );
-
-    await tester.tap(destination('Settings'));
-    await settle(tester);
-    expect(selectedIndex(tester), 4);
-    // Put the profile form into a state that a rebuilt Settings would lose.
-    await tester.tap(find.byKey(const Key('editProfile')));
-    await tester.pump();
-    await tester.enterText(find.byKey(const Key('goalWeightKg')), '71');
-    final formState = tester.state(find.byKey(const Key('profileForm')));
-
-    container.read(_recipesShown.notifier).set(false);
-    await settle(tester);
-    expect(tester.takeException(), isNull);
-    expect(destination('Recipes'), findsNothing);
-    expect(find.byType(NavigationDestination), findsNWidgets(4));
-    expect(find.byType(RecipesScreen, skipOffstage: false), findsNothing);
-    // Still on Settings (now the 4th tab), with the same form state.
-    expect(selectedIndex(tester), 3);
-    expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(tester.state(find.byKey(const Key('profileForm'))), same(formState));
-    expect(find.byKey(const Key('saveProfile')), findsOneWidget);
-    expect(
-      tester
-          .widget<TextFormField>(find.byKey(const Key('goalWeightKg')))
-          .controller!
-          .text,
-      '71',
-    );
-
-    // And back: Recipes returns, Settings is still selected and unchanged.
-    container.read(_recipesShown.notifier).set(true);
-    await settle(tester);
-    expect(destination('Recipes'), findsOneWidget);
-    expect(selectedIndex(tester), 4);
-    expect(tester.state(find.byKey(const Key('profileForm'))), same(formState));
-    expect(find.byKey(const Key('saveProfile')), findsOneWidget);
-    await unmount(tester);
-  });
+      // And back: Dashboard returns, Settings is still selected and unchanged.
+      container.read(_dashboardShown.notifier).set(true);
+      await settle(tester);
+      expect(destination('Dashboard'), findsOneWidget);
+      expect(selectedIndex(tester), 3);
+      expect(
+        tester.state(find.byKey(const Key('profileForm'))),
+        same(formState),
+      );
+      expect(find.byKey(const Key('saveProfile')), findsOneWidget);
+      await unmount(tester);
+    },
+  );
 
   testWidgets('a tab that is hidden while selected falls back to Today', (
     tester,
@@ -411,26 +363,26 @@ void main() {
     final db = openTestDatabase();
     addTearDown(db.close);
     await tester.runAsync(() => seedProfile(db));
-    await tester.pumpWidget(app(db, extra: [recipesGate]));
+    await tester.pumpWidget(app(db, extra: [dashboardGate]));
     await settle(tester);
-    await tester.tap(destination('Recipes'));
+    await tester.tap(destination('Dashboard'));
     await settle(tester);
-    expect(selectedIndex(tester), 3);
+    expect(selectedIndex(tester), 2);
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(NavigationBar)),
     );
-    container.read(_recipesShown.notifier).set(false);
+    container.read(_dashboardShown.notifier).set(false);
     await settle(tester);
     expect(tester.takeException(), isNull);
-    expect(destination('Recipes'), findsNothing);
+    expect(destination('Dashboard'), findsNothing);
     expect(selectedIndex(tester), 0);
     expect(find.byType(TodayScreen), findsOneWidget);
 
-    // Showing it again doesn't jump back to Recipes.
-    container.read(_recipesShown.notifier).set(true);
+    // Showing it again doesn't jump back to Dashboard.
+    container.read(_dashboardShown.notifier).set(true);
     await settle(tester);
-    expect(destination('Recipes'), findsOneWidget);
+    expect(destination('Dashboard'), findsOneWidget);
     expect(selectedIndex(tester), 0);
     await unmount(tester);
   });
@@ -709,10 +661,9 @@ void main() {
       ),
     );
     await settle(tester);
-    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
     expect(destination('Dashboard'), findsNothing);
     expect(find.byType(DashboardScreen, skipOffstage: false), findsNothing);
-    expect(destination('Recipes'), findsOneWidget);
     expect(destination('Settings'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await unmount(tester);
@@ -727,7 +678,7 @@ void main() {
       await tester.runAsync(() => seedProfile(db));
       await tester.pumpWidget(app(db));
       await settle(tester);
-      expect(find.byType(NavigationDestination), findsNWidgets(5));
+      expect(find.byType(NavigationDestination), findsNWidgets(4));
       expect(destination('Dashboard'), findsOneWidget);
 
       await tester.runAsync(
@@ -735,14 +686,14 @@ void main() {
       );
       await settle(tester);
       expect(tester.takeException(), isNull);
-      expect(find.byType(NavigationDestination), findsNWidgets(4));
+      expect(find.byType(NavigationDestination), findsNWidgets(3));
       expect(destination('Dashboard'), findsNothing);
 
       await tester.runAsync(
         () => setFeatureEnabled(db, AppFeature.dashboard, true),
       );
       await settle(tester);
-      expect(find.byType(NavigationDestination), findsNWidgets(5));
+      expect(find.byType(NavigationDestination), findsNWidgets(4));
       expect(destination('Dashboard'), findsOneWidget);
       await unmount(tester);
     },
@@ -772,71 +723,21 @@ void main() {
     expect(find.byType(TodayScreen), findsOneWidget);
     await unmount(tester);
   });
-
-  testWidgets(
-    'switching the walk reminder off cancels its check and keeps the saved setting',
-    (tester) async {
-      tallScreen(tester);
-      final db = openTestDatabase();
-      addTearDown(db.close);
-      final scheduler = _RecordingScheduler();
-      await tester.runAsync(() async {
-        await seedProfile(db);
-        await saveWalkReminderSettings(
-          db,
-          WalkReminderSettings.defaults.copyWith(enabled: true),
-        );
-      });
-      await tester.pumpWidget(
-        app(
-          db,
-          extra: [walkReminderSchedulerProvider.overrideWithValue(scheduler)],
-        ),
-      );
-      await settle(tester);
-      // Gates stay closed until the saved choices load, so the check is
-      // re-registered from the saved settings once; it is never cancelled.
-      expect(scheduler.applied.where((s) => !s.enabled), isEmpty);
-
-      await tester.runAsync(
-        () => setFeatureEnabled(db, AppFeature.walkReminders, false),
-      );
-      await settle(tester);
-      expect(scheduler.applied.last.enabled, isFalse);
-      final saved = await tester.runAsync(() => loadWalkReminderSettings(db));
-      expect(saved!.enabled, isTrue);
-
-      await tester.runAsync(
-        () => setFeatureEnabled(db, AppFeature.walkReminders, true),
-      );
-      await settle(tester);
-      expect(scheduler.applied.last.enabled, isTrue);
-      await unmount(tester);
-    },
-  );
 }
 
-/// Records the walk reminder settings the app asks the scheduler to apply.
-class _RecordingScheduler implements WalkReminderScheduler {
-  final applied = <WalkReminderSettings>[];
+/// Whether the Dashboard gate is open, so a test can flip it while the app runs.
+final _dashboardShown = NotifierProvider<_DashboardShown, bool>(
+  _DashboardShown.new,
+);
 
-  @override
-  Future<void> apply(WalkReminderSettings settings) async {
-    applied.add(settings);
-  }
-}
-
-/// Whether the Recipes gate is open, so a test can flip it while the app runs.
-final _recipesShown = NotifierProvider<_RecipesShown, bool>(_RecipesShown.new);
-
-class _RecipesShown extends Notifier<bool> {
+class _DashboardShown extends Notifier<bool> {
   @override
   bool build() => true;
 
   void set(bool shown) => state = shown;
 }
 
-/// Gates Recipes on [_recipesShown]; every other feature stays on.
-final recipesGate = featureEnabledProvider.overrideWith(
-  (ref, f) => f != AppFeature.recipes || ref.watch(_recipesShown),
+/// Gates Dashboard on [_dashboardShown]; every other feature stays on.
+final dashboardGate = featureEnabledProvider.overrideWith(
+  (ref, f) => f != AppFeature.dashboard || ref.watch(_dashboardShown),
 );

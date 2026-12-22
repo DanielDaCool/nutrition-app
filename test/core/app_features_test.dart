@@ -34,6 +34,24 @@ void main() {
     );
   });
 
+  test('exactly the removed features are retired, and never choosable', () {
+    final retired = {
+      for (final f in AppFeature.values)
+        if (f.retired) f,
+    };
+    expect(retired, {
+      AppFeature.recipes,
+      AppFeature.savedMeals,
+      AppFeature.yesterdayPrompt,
+      AppFeature.walkReminders,
+      AppFeature.csvExport,
+    });
+    for (final f in retired) {
+      expect(f.choosableOn(isWeb: false), isFalse, reason: f.name);
+      expect(f.choosableOn(isWeb: true), isFalse, reason: f.name);
+    }
+  });
+
   test('the steps feature keeps its key and is labelled Steps', () {
     expect(AppFeature.activity.label, 'Steps');
   });
@@ -60,17 +78,12 @@ void main() {
       for (final f in AppFeature.values)
         if (f.userChoosable) f,
     };
-    expect(choosable, {
+    expect(choosable.where((f) => !f.retired), {
       AppFeature.activity,
-      AppFeature.recipes,
-      AppFeature.yesterdayPrompt,
       AppFeature.dashboard,
-      AppFeature.walkReminders,
       AppFeature.workouts,
       AppFeature.targetInsights,
-      AppFeature.savedMeals,
       AppFeature.quickCalories,
-      AppFeature.csvExport,
       AppFeature.closeDayPrompt,
     });
   });
@@ -92,9 +105,6 @@ void main() {
   test('choosableOn needs both user-choosable and available here', () {
     expect(AppFeature.dashboard.choosableOn(isWeb: true), isTrue);
     expect(AppFeature.dashboard.choosableOn(isWeb: false), isTrue);
-    expect(AppFeature.recipes.choosableOn(isWeb: true), isTrue);
-    expect(AppFeature.walkReminders.choosableOn(isWeb: true), isFalse);
-    expect(AppFeature.walkReminders.choosableOn(isWeb: false), isTrue);
     expect(AppFeature.workouts.choosableOn(isWeb: true), isFalse);
     expect(AppFeature.activity.choosableOn(isWeb: true), isFalse);
   });

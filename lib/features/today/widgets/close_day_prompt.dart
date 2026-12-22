@@ -10,7 +10,7 @@ import '../../targets/targets_providers.dart';
 import 'mark_day_complete.dart';
 
 /// The day (dayKey) on which the close-the-day prompt was last dismissed or
-/// answered. Kept in memory only, like the yesterday prompt's: it hides the
+/// answered. Kept in memory only, it hides the
 /// card for the rest of that day and comes back after an app restart.
 final closeDayDismissedProvider = NotifierProvider<CloseDayDismissed, String?>(
   CloseDayDismissed.new,

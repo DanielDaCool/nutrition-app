@@ -41,10 +41,13 @@ void main() {
   test('keys are stored sorted and comma-separated', () async {
     final db = openTestDatabase();
     addTearDown(db.close);
-    await setFeatureEnabled(db, AppFeature.recipes, false);
+    await setFeatureEnabled(db, AppFeature.quickCalories, false);
     await setFeatureEnabled(db, AppFeature.dashboard, false);
-    expect(await storedValue(db), 'dashboard,recipes');
-    expect(await watchDisabledFeatureKeys(db).first, {'dashboard', 'recipes'});
+    expect(await storedValue(db), 'dashboard,quickCalories');
+    expect(await watchDisabledFeatureKeys(db).first, {
+      'dashboard',
+      'quickCalories',
+    });
   });
 
   test('unknown keys are preserved when a known feature changes', () async {
@@ -62,17 +65,37 @@ void main() {
     expect(await storedValue(db), 'futureThing');
     expect(await watchDisabledFeatureKeys(db).first, {'futureThing'});
 
-    await setFeatureEnabled(db, AppFeature.recipes, false);
-    expect(await storedValue(db), 'futureThing,recipes');
+    await setFeatureEnabled(db, AppFeature.quickCalories, false);
+    expect(await storedValue(db), 'futureThing,quickCalories');
+  });
+
+  test('keys of retired features still parse and are kept', () async {
+    final db = openTestDatabase();
+    addTearDown(db.close);
+    await db
+        .into(db.keyValues)
+        .insert(
+          KeyValuesCompanion.insert(
+            key: disabledFeaturesKey,
+            value: 'csvExport,recipes,walkReminders',
+          ),
+        );
+    expect(await watchDisabledFeatureKeys(db).first, {
+      'csvExport',
+      'recipes',
+      'walkReminders',
+    });
+    await setFeatureEnabled(db, AppFeature.dashboard, false);
+    expect(await storedValue(db), 'csvExport,dashboard,recipes,walkReminders');
   });
 
   test('switching the last feature back on deletes the row', () async {
     final db = openTestDatabase();
     addTearDown(db.close);
-    await setFeatureEnabled(db, AppFeature.walkReminders, false);
-    expect(await storedValue(db), 'walkReminders');
+    await setFeatureEnabled(db, AppFeature.targetInsights, false);
+    expect(await storedValue(db), 'targetInsights');
 
-    await setFeatureEnabled(db, AppFeature.walkReminders, true);
+    await setFeatureEnabled(db, AppFeature.targetInsights, true);
     expect(await storedValue(db), isNull);
     final rows = await db.select(db.keyValues).get();
     expect(rows, isEmpty);

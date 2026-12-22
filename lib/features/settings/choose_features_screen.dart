@@ -11,15 +11,10 @@ import '../../core/feature_choices_repository.dart';
 const _order = [
   AppFeature.activity,
   AppFeature.workouts,
-  AppFeature.recipes,
-  AppFeature.yesterdayPrompt,
   AppFeature.dashboard,
-  AppFeature.walkReminders,
-  AppFeature.savedMeals,
   AppFeature.quickCalories,
   AppFeature.closeDayPrompt,
   AppFeature.targetInsights,
-  AppFeature.csvExport,
 ];
 
 /// Lists the features the user can switch on or off on this platform.

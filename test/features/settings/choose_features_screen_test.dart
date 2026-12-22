@@ -42,19 +42,14 @@ void main() {
   ) async {
     await pumpScreen(tester);
     expect(find.text('Choose features'), findsOneWidget);
-    expect(find.byType(CheckboxListTile), findsNWidgets(11));
+    expect(find.byType(CheckboxListTile), findsNWidgets(6));
     for (final key in [
       'activity',
       'workouts',
-      'recipes',
-      'yesterdayPrompt',
       'dashboard',
-      'walkReminders',
-      'savedMeals',
       'quickCalories',
       'closeDayPrompt',
       'targetInsights',
-      'csvExport',
     ]) {
       final tile = tester.widget<CheckboxListTile>(
         find.byKey(Key('feature-$key')),
@@ -77,39 +72,46 @@ void main() {
       'updateAvailable',
       'barcodeScan',
       'gainGoals',
+      // Retired: the feature was removed, so it can't be switched.
+      'recipes',
+      'savedMeals',
+      'yesterdayPrompt',
+      'walkReminders',
+      'csvExport',
     ]) {
       expect(find.byKey(Key('feature-$key')), findsNothing, reason: key);
     }
   });
 
-  testWidgets('unticking Recipes stores the choice and the provider reads it', (
-    tester,
-  ) async {
-    await pumpScreen(tester);
-    ProviderContainer container() => ProviderScope.containerOf(
-      tester.element(find.byType(ChooseFeaturesScreen)),
-    );
-    expect(
-      container().read(featureEnabledProvider(AppFeature.recipes)),
-      isTrue,
-    );
+  testWidgets(
+    'unticking Quick add calories stores the choice and the provider reads it',
+    (tester) async {
+      await pumpScreen(tester);
+      ProviderContainer container() => ProviderScope.containerOf(
+        tester.element(find.byType(ChooseFeaturesScreen)),
+      );
+      expect(
+        container().read(featureEnabledProvider(AppFeature.quickCalories)),
+        isTrue,
+      );
 
-    await tester.tap(find.byKey(const Key('feature-recipes')));
-    await waitForWrite(tester);
+      await tester.tap(find.byKey(const Key('feature-quickCalories')));
+      await waitForWrite(tester);
 
-    final tile = tester.widget<CheckboxListTile>(
-      find.byKey(const Key('feature-recipes')),
-    );
-    expect(tile.value, isFalse);
-    expect(await tester.runAsync(() => watchDisabledFeatureKeys(db).first), {
-      'recipes',
-    });
-    expect(
-      container().read(featureEnabledProvider(AppFeature.recipes)),
-      isFalse,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      final tile = tester.widget<CheckboxListTile>(
+        find.byKey(const Key('feature-quickCalories')),
+      );
+      expect(tile.value, isFalse);
+      expect(await tester.runAsync(() => watchDisabledFeatureKeys(db).first), {
+        'quickCalories',
+      });
+      expect(
+        container().read(featureEnabledProvider(AppFeature.quickCalories)),
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('ticking a feature back on removes it from the stored choice', (
     tester,
@@ -139,16 +141,11 @@ void main() {
     );
   });
 
-  testWidgets('on web, Steps, Workouts and Walk reminder are not listed', (
-    tester,
-  ) async {
+  testWidgets('on web, Steps and Workouts are not listed', (tester) async {
     await pumpScreen(tester, web: true);
     expect(find.byKey(const Key('feature-activity')), findsNothing);
     expect(find.byKey(const Key('feature-workouts')), findsNothing);
-    expect(find.byKey(const Key('feature-walkReminders')), findsNothing);
-    expect(find.byType(CheckboxListTile), findsNWidgets(8));
-    expect(find.byKey(const Key('feature-recipes')), findsOneWidget);
-    expect(find.byKey(const Key('feature-yesterdayPrompt')), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNWidgets(4));
     expect(find.byKey(const Key('feature-dashboard')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
