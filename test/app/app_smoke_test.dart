@@ -20,6 +20,8 @@ import 'package:nutrition_app/domain/models.dart';
 import 'package:nutrition_app/features/activity/activity_providers.dart';
 import 'package:nutrition_app/features/dashboard/dashboard_providers.dart';
 import 'package:nutrition_app/features/dashboard/dashboard_screen.dart';
+import 'package:nutrition_app/features/training/training_screen.dart';
+import 'package:nutrition_app/features/weight/weight_screen.dart';
 import 'package:nutrition_app/features/settings/settings_screen.dart';
 import 'package:nutrition_app/features/settings/setup_screen.dart';
 import 'package:nutrition_app/features/today/today_screen.dart';
@@ -136,7 +138,7 @@ void main() {
     final context = tester.element(find.byType(NavigationBar));
     expect(Theme.of(context).brightness, Brightness.dark);
 
-    for (final label in ['Weight', 'Dashboard', 'Settings', 'Today']) {
+    for (final label in ['Training', 'Progress', 'Settings', 'Today']) {
       await tester.tap(find.text(label).last);
       await tester.pump();
     }
@@ -299,13 +301,13 @@ void main() {
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
 
   testWidgets(
-    'hiding Dashboard while on Settings keeps Settings and its state',
+    'hiding Training while on Settings keeps Settings and its state',
     (tester) async {
       tallScreen(tester);
       final db = openTestDatabase();
       addTearDown(db.close);
       await tester.runAsync(() => seedProfile(db));
-      await tester.pumpWidget(app(db, extra: [dashboardGate]));
+      await tester.pumpWidget(app(db, extra: [trainingGate]));
       await settle(tester);
       final container = ProviderScope.containerOf(
         tester.element(find.byType(NavigationBar)),
@@ -320,12 +322,12 @@ void main() {
       await tester.enterText(find.byKey(const Key('goalWeightKg')), '71');
       final formState = tester.state(find.byKey(const Key('profileForm')));
 
-      container.read(_dashboardShown.notifier).set(false);
+      container.read(_trainingShown.notifier).set(false);
       await settle(tester);
       expect(tester.takeException(), isNull);
-      expect(destination('Dashboard'), findsNothing);
+      expect(destination('Training'), findsNothing);
       expect(find.byType(NavigationDestination), findsNWidgets(3));
-      expect(find.byType(DashboardScreen, skipOffstage: false), findsNothing);
+      expect(find.byType(TrainingScreen, skipOffstage: false), findsNothing);
       // Still on Settings (now the 3rd tab), with the same form state.
       expect(selectedIndex(tester), 2);
       expect(find.byType(SettingsScreen), findsOneWidget);
@@ -342,10 +344,10 @@ void main() {
         '71',
       );
 
-      // And back: Dashboard returns, Settings is still selected and unchanged.
-      container.read(_dashboardShown.notifier).set(true);
+      // And back: Training returns, Settings is still selected and unchanged.
+      container.read(_trainingShown.notifier).set(true);
       await settle(tester);
-      expect(destination('Dashboard'), findsOneWidget);
+      expect(destination('Training'), findsOneWidget);
       expect(selectedIndex(tester), 3);
       expect(
         tester.state(find.byKey(const Key('profileForm'))),
@@ -363,26 +365,26 @@ void main() {
     final db = openTestDatabase();
     addTearDown(db.close);
     await tester.runAsync(() => seedProfile(db));
-    await tester.pumpWidget(app(db, extra: [dashboardGate]));
+    await tester.pumpWidget(app(db, extra: [trainingGate]));
     await settle(tester);
-    await tester.tap(destination('Dashboard'));
+    await tester.tap(destination('Training'));
     await settle(tester);
-    expect(selectedIndex(tester), 2);
+    expect(selectedIndex(tester), 1);
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(NavigationBar)),
     );
-    container.read(_dashboardShown.notifier).set(false);
+    container.read(_trainingShown.notifier).set(false);
     await settle(tester);
     expect(tester.takeException(), isNull);
-    expect(destination('Dashboard'), findsNothing);
+    expect(destination('Training'), findsNothing);
     expect(selectedIndex(tester), 0);
     expect(find.byType(TodayScreen), findsOneWidget);
 
-    // Showing it again doesn't jump back to Dashboard.
-    container.read(_dashboardShown.notifier).set(true);
+    // Showing it again doesn't jump back to Training.
+    container.read(_trainingShown.notifier).set(true);
     await settle(tester);
-    expect(destination('Dashboard'), findsOneWidget);
+    expect(destination('Training'), findsOneWidget);
     expect(selectedIndex(tester), 0);
     await unmount(tester);
   });
@@ -643,7 +645,7 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('the Dashboard tab is left out when its gate is off', (
+  testWidgets('the Training tab is left out when its gate is off', (
     tester,
   ) async {
     tallScreen(tester);
@@ -655,51 +657,21 @@ void main() {
         db,
         extra: [
           featureEnabledProvider.overrideWith(
-            (ref, f) => f != AppFeature.dashboard,
+            (ref, f) => f != AppFeature.training,
           ),
         ],
       ),
     );
     await settle(tester);
     expect(find.byType(NavigationDestination), findsNWidgets(3));
-    expect(destination('Dashboard'), findsNothing);
-    expect(find.byType(DashboardScreen, skipOffstage: false), findsNothing);
+    expect(destination('Training'), findsNothing);
+    expect(find.byType(TrainingScreen, skipOffstage: false), findsNothing);
     expect(destination('Settings'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await unmount(tester);
   });
 
-  testWidgets(
-    'switching the Dashboard off in the database hides its tab live',
-    (tester) async {
-      tallScreen(tester);
-      final db = openTestDatabase();
-      addTearDown(db.close);
-      await tester.runAsync(() => seedProfile(db));
-      await tester.pumpWidget(app(db));
-      await settle(tester);
-      expect(find.byType(NavigationDestination), findsNWidgets(4));
-      expect(destination('Dashboard'), findsOneWidget);
-
-      await tester.runAsync(
-        () => setFeatureEnabled(db, AppFeature.dashboard, false),
-      );
-      await settle(tester);
-      expect(tester.takeException(), isNull);
-      expect(find.byType(NavigationDestination), findsNWidgets(3));
-      expect(destination('Dashboard'), findsNothing);
-
-      await tester.runAsync(
-        () => setFeatureEnabled(db, AppFeature.dashboard, true),
-      );
-      await settle(tester);
-      expect(find.byType(NavigationDestination), findsNWidgets(4));
-      expect(destination('Dashboard'), findsOneWidget);
-      await unmount(tester);
-    },
-  );
-
-  testWidgets('a selected Dashboard that is switched off falls back to Today', (
+  testWidgets('switching the Training off in the database hides its tab live', (
     tester,
   ) async {
     tallScreen(tester);
@@ -708,36 +680,90 @@ void main() {
     await tester.runAsync(() => seedProfile(db));
     await tester.pumpWidget(app(db));
     await settle(tester);
-    await tester.tap(destination('Dashboard'));
-    await settle(tester);
-    expect(selectedIndex(tester), 2);
-    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(destination('Training'), findsOneWidget);
 
+    await tester.runAsync(
+      () => setFeatureEnabled(db, AppFeature.training, false),
+    );
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(destination('Training'), findsNothing);
+
+    await tester.runAsync(
+      () => setFeatureEnabled(db, AppFeature.training, true),
+    );
+    await settle(tester);
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(destination('Training'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('a selected Training that is switched off falls back to Today', (
+    tester,
+  ) async {
+    tallScreen(tester);
+    final db = openTestDatabase();
+    addTearDown(db.close);
+    await tester.runAsync(() => seedProfile(db));
+    await tester.pumpWidget(app(db));
+    await settle(tester);
+    await tester.tap(destination('Training'));
+    await settle(tester);
+    expect(selectedIndex(tester), 1);
+    expect(find.byType(TrainingScreen), findsOneWidget);
+
+    await tester.runAsync(
+      () => setFeatureEnabled(db, AppFeature.training, false),
+    );
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(destination('Training'), findsNothing);
+    expect(selectedIndex(tester), 0);
+    expect(find.byType(TodayScreen), findsOneWidget);
+    await unmount(tester);
+  });
+  testWidgets('Progress shows weight and charts; Dashboard off keeps weight', (
+    tester,
+  ) async {
+    tallScreen(tester);
+    final db = openTestDatabase();
+    addTearDown(db.close);
+    await tester.runAsync(() => seedProfile(db));
+    await tester.pumpWidget(app(db));
+    await settle(tester);
+    await tester.tap(destination('Progress'));
+    await settle(tester);
+    expect(find.byType(WeightScreen), findsOneWidget);
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(find.byType(Scaffold), findsNWidgets(2)); // shell + Progress
     await tester.runAsync(
       () => setFeatureEnabled(db, AppFeature.dashboard, false),
     );
     await settle(tester);
     expect(tester.takeException(), isNull);
-    expect(destination('Dashboard'), findsNothing);
-    expect(selectedIndex(tester), 0);
-    expect(find.byType(TodayScreen), findsOneWidget);
+    expect(find.byType(WeightScreen), findsOneWidget);
+    expect(find.byType(DashboardScreen), findsNothing);
+    expect(find.text('Weigh-in'), findsWidgets);
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
     await unmount(tester);
   });
 }
 
-/// Whether the Dashboard gate is open, so a test can flip it while the app runs.
-final _dashboardShown = NotifierProvider<_DashboardShown, bool>(
-  _DashboardShown.new,
+/// Whether the Training gate is open, so a test can flip it while the app runs.
+final _trainingShown = NotifierProvider<_TrainingShown, bool>(
+  _TrainingShown.new,
 );
 
-class _DashboardShown extends Notifier<bool> {
+class _TrainingShown extends Notifier<bool> {
   @override
   bool build() => true;
 
   void set(bool shown) => state = shown;
 }
 
-/// Gates Dashboard on [_dashboardShown]; every other feature stays on.
-final dashboardGate = featureEnabledProvider.overrideWith(
-  (ref, f) => f != AppFeature.dashboard || ref.watch(_dashboardShown),
+/// Gates Training on [_trainingShown]; every other feature stays on.
+final trainingGate = featureEnabledProvider.overrideWith(
+  (ref, f) => f != AppFeature.training || ref.watch(_trainingShown),
 );

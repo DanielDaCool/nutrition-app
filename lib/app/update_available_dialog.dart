@@ -17,7 +17,7 @@ Future<void> showUpdateAvailableDialog(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Update available'),
-      content: Text('Nutrition $tag is available to download.'),
+      content: Text('Health $tag is available to download.'),
       actions: [
         TextButton(
           key: const Key('updateDialogNotNow'),

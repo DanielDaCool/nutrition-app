@@ -73,7 +73,7 @@ Future<ShareResult> shareExport(AppDatabase db, DateTime now) async {
     name: 'nutrition-export-${dayKeyOf(now)}.json',
     mimeType: 'application/json',
     text: const JsonEncoder.withIndent(' ').convert(data),
-    subject: 'Nutrition data export',
+    subject: 'Health data export',
     title: 'Export data',
   );
 }

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/icon/full-icon.png" alt="Nutrition App icon: bowl and sprout" width="112" height="112">
 
-  # Nutrition App
+  # Health
 
   Log food, weigh in regularly (every 2-3 days is enough), and get calorie and macro targets that adjust weekly
   based on how your weight is actually moving. Flutter app for Android and the web.
@@ -53,7 +53,7 @@ The dashboard image above is a full-length capture from the dashboard redesign p
   `lib/features/targets/`, spec in [`docs/engine.md`](docs/engine.md)
 - **Steps and workouts (Android):** Health Connect sync, manual exercise entry and step goal.
   `lib/features/activity/`
-- **Dashboard:** charts over time, e.g. average weekly intake against target.
+- **Progress:** weight trend and charts over time, e.g. average weekly intake against target.
   `lib/features/dashboard/`
 - **Backups and export:** JSON backup and restore. `lib/features/settings/` (`data_export.dart`,
   `data_import.dart`)

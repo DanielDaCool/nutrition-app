@@ -77,7 +77,7 @@ enum AppFeature {
     storageKey: 'installHint',
     label: 'Add to Home Screen hint',
     description:
-        'The banner on iPhone Safari suggesting you add Nutrition to your '
+        'The banner on iPhone Safari suggesting you add Health to your '
         'Home Screen so your data survives longer.',
     userChoosable: false,
   ),
@@ -179,6 +179,14 @@ enum AppFeature {
     description:
         'The evening card on Today that asks whether you are done eating '
         'and offers to mark the day as fully logged.',
+  ),
+
+  /// The Training tab in the bottom navigation.
+  training(
+    storageKey: 'training',
+    label: 'Training',
+    description: 'The Training tab with your workout plan.',
+    androidOnly: true,
   );
 
   const AppFeature({
