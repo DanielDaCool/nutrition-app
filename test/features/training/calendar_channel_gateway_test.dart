@@ -61,7 +61,7 @@ void main() {
       calls.single.arguments['endMillis'],
       start.add(const Duration(hours: 1)).millisecondsSinceEpoch,
     );
-    await g.deleteEvent('3', '42');
+    expect(await g.deleteEvent('3', '42'), isTrue);
     expect(calls.last.method, 'deleteEvent');
     expect(calls.last.arguments, {'calendarId': '3', 'eventId': '42'});
   });
@@ -84,6 +84,6 @@ void main() {
       ),
       isNull,
     );
-    await g.deleteEvent('1', '2');
+    expect(await g.deleteEvent('1', '2'), isFalse);
   });
 }

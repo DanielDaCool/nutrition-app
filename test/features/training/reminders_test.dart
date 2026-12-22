@@ -36,6 +36,8 @@ class FakeCalendar implements CalendarGateway {
   var nextId = 1;
   var allow = true;
   var requestCalls = 0;
+  var failDeletes = false;
+  var deleteCalls = 0;
   @override
   Future<bool> requestPermission() async {
     requestCalls++;
@@ -56,8 +58,12 @@ class FakeCalendar implements CalendarGateway {
   }
 
   @override
-  Future<void> deleteEvent(String calendarId, String eventId) async =>
-      events.remove(eventId);
+  Future<bool> deleteEvent(String calendarId, String eventId) async {
+    deleteCalls++;
+    if (failDeletes) return false;
+    events.remove(eventId);
+    return true;
+  }
 }
 
 /// Creates one event, then fails.
@@ -343,6 +349,31 @@ void main() {
       );
       expect(tracked.events.map((e) => e.eventId), cal.events.keys);
       expect(tracked.events, isNotEmpty);
+    });
+
+    test('a failed delete stays tracked and is retried', () async {
+      final cal = FakeCalendar();
+      await chooseCalendar(db, cal, 'c1', wed);
+      final wedId = cal.events.entries
+          .firstWhere((e) => e.value.start == DateTime(2027, 1, 6, 18, 30))
+          .key;
+
+      cal.failDeletes = true;
+      await skipDay(db, '2027-01-06', wed);
+      await syncCalendar(db, cal, wed);
+      expect(cal.events.containsKey(wedId), isTrue);
+      var tracked = WrittenEvents.parse(
+        await readTrainingKey(db, TrainingKeys.calendarEvents),
+      );
+      expect(tracked.events.any((e) => e.eventId == wedId), isTrue);
+
+      cal.failDeletes = false;
+      await syncCalendar(db, cal, wed);
+      expect(cal.events.containsKey(wedId), isFalse);
+      tracked = WrittenEvents.parse(
+        await readTrainingKey(db, TrainingKeys.calendarEvents),
+      );
+      expect(tracked.events.any((e) => e.eventId == wedId), isFalse);
     });
 
     test('once-a-day sync is skipped on the same day', () async {

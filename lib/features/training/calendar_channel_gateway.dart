@@ -81,16 +81,19 @@ class ChannelCalendarGateway implements CalendarGateway {
   }
 
   @override
-  Future<void> deleteEvent(String calendarId, String eventId) async {
+  Future<bool> deleteEvent(String calendarId, String eventId) async {
     try {
+      // The native side deletes by id and doesn't fail when the event is
+      // already gone, so a normal reply means it is gone.
       await _channel.invokeMethod<void>('deleteEvent', {
         'calendarId': calendarId,
         'eventId': eventId,
       });
+      return true;
     } on PlatformException {
-      // Already gone or no access; nothing more to do.
+      return false;
     } on MissingPluginException {
-      // No native side.
+      return false;
     }
   }
 }

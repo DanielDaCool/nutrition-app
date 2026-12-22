@@ -33,7 +33,10 @@ abstract class CalendarGateway {
 
   /// Returns the new event's id, or null when it couldn't be created.
   Future<String?> createEvent(String calendarId, CalendarEventSpec event);
-  Future<void> deleteEvent(String calendarId, String eventId);
+
+  /// True when the event is gone (deleted, or already not there); false when
+  /// the delete failed and should be retried.
+  Future<bool> deleteEvent(String calendarId, String eventId);
 }
 
 /// Brings the calendar in line with the plan. No-op while the feature is off
@@ -90,9 +93,11 @@ Future<void> syncCalendar(
     // Saved after every change so an abort never orphans an event.
     await save();
     for (final e in diff.delete) {
-      await gateway.deleteEvent(calendarId, e.eventId);
-      kept.remove(e);
-      await save();
+      // A failed delete stays tracked and is retried on the next sync.
+      if (await gateway.deleteEvent(calendarId, e.eventId)) {
+        kept.remove(e);
+        await save();
+      }
     }
     for (final spec in diff.create) {
       final id = await gateway.createEvent(calendarId, spec);
