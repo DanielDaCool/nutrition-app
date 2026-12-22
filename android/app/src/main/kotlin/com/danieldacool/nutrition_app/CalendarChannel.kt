@@ -15,6 +15,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.TimeZone
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 // Calendar access for the Training feature: list writable calendars, insert
 // and delete events through CalendarContract.
@@ -31,14 +32,33 @@ class CalendarChannel(
   private val mainHandler = Handler(Looper.getMainLooper())
 
   private fun background(result: MethodChannel.Result, work: () -> Any?) {
-    executor.execute {
-      try {
-        val value = work()
-        mainHandler.post { result.success(value) }
-      } catch (e: Exception) {
-        mainHandler.post { result.error("calendar", e.message, null) }
-      }
+    // Reply exactly once, whatever happens (including Errors such as
+    // SecurityException subclasses or OutOfMemoryError).
+    val replied = AtomicBoolean(false)
+    fun reply(block: () -> Unit) {
+      if (replied.compareAndSet(false, true)) mainHandler.post(block)
     }
+    try {
+      executor.execute {
+        try {
+          val value = work()
+          reply { result.success(value) }
+        } catch (e: Throwable) {
+          reply { result.error("calendar", e.message, null) }
+        }
+      }
+    } catch (e: Throwable) {
+      // The executor was shut down (dispose) or rejected the task.
+      reply { result.error("calendar", e.message, null) }
+    }
+  }
+
+  /// Called from MainActivity.cleanUpFlutterEngine: stops the background
+  /// thread and detaches the channel handler.
+  fun dispose() {
+    channel.setMethodCallHandler(null)
+    executor.shutdown()
+    pendingPermission = null
   }
 
   init {

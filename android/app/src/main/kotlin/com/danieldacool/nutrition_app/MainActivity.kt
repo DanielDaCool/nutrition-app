@@ -26,6 +26,12 @@ class MainActivity : FlutterFragmentActivity() {
     cleanUpOldLockScreenNotification()
   }
 
+  override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+    calendarChannel?.dispose()
+    calendarChannel = null
+    super.cleanUpFlutterEngine(flutterEngine)
+  }
+
   // One-time cleanup for existing installs: the home-screen widget and
   // lock-screen notification features (and the native code that managed
   // their notification channels) were removed. Delete the old channels so

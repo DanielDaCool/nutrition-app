@@ -42,6 +42,7 @@ class WrittenEvent {
     required this.eventId,
     required this.signature,
     this.day,
+    this.calendarId,
   });
 
   final String eventId;
@@ -49,6 +50,17 @@ class WrittenEvent {
 
   /// Day the event is on. Null for entries saved before it was recorded.
   final String? day;
+
+  /// The calendar the event lives in when it isn't the one in
+  /// [WrittenEvents.calendarId] (a delete from an old calendar that failed).
+  final String? calendarId;
+
+  WrittenEvent inCalendar(String id) => WrittenEvent(
+    eventId: eventId,
+    signature: signature,
+    day: day,
+    calendarId: id,
+  );
 
   /// [day], or for an old entry the day inside its signature
   /// (`key|title|<start iso>|description`), or null when neither is known.
@@ -62,6 +74,7 @@ class WrittenEvent {
     'id': eventId,
     's': signature,
     if (day != null) 'd': day,
+    if (calendarId != null) 'c': calendarId,
   };
 }
 
@@ -93,6 +106,7 @@ class WrittenEvents {
                 eventId: e['id'] as String,
                 signature: e['s'] as String,
                 day: e['d'] is String ? e['d'] as String : null,
+                calendarId: e['c'] is String ? e['c'] as String : null,
               ),
         ],
       );
