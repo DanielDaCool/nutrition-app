@@ -124,6 +124,7 @@ class StravaController extends Notifier<StravaStatus> {
           await readTrainingKey(_db, TrainingKeys.stravaConnected) != null) {
         // A restored backup carries the flag but never the tokens.
         await deleteTrainingKey(_db, TrainingKeys.stravaConnected);
+        if (!ref.mounted) return;
         unawaited(ref.read(trainingSchedulerProvider).cancel());
       }
       if (!ref.mounted) return;
@@ -140,6 +141,7 @@ class StravaController extends Notifier<StravaStatus> {
 
   Future<void> saveClient(String clientId, String clientSecret) async {
     await _store.saveClient(clientId.trim(), clientSecret.trim());
+    if (!ref.mounted) return;
     state = state.copyWith(configured: true, message: () => null);
   }
 
@@ -148,6 +150,7 @@ class StravaController extends Notifier<StravaStatus> {
     state = state.copyWith(message: () => null);
     try {
       final id = await _store.clientId();
+      if (!ref.mounted) return;
       if (id == null) {
         state = state.copyWith(
           message: () => 'Enter your Strava Client ID and secret first.',
@@ -159,6 +162,7 @@ class StravaController extends Notifier<StravaStatus> {
       final result = await ref.read(stravaAuthLauncherProvider)(
         api.authorizeUri(id, state: state0).toString(),
       );
+      if (!ref.mounted) return;
       final uri = Uri.parse(result);
       if (uri.queryParameters['state'] != state0) {
         state = state.copyWith(
@@ -172,13 +176,17 @@ class StravaController extends Notifier<StravaStatus> {
         return;
       }
       await api.exchangeCode(code);
+      if (!ref.mounted) return;
       await writeTrainingKey(_db, TrainingKeys.stravaConnected, '1');
+      if (!ref.mounted) return;
       state = state.copyWith(connected: true);
       unawaited(ref.read(trainingSchedulerProvider).register());
       unawaited(syncNow());
     } on StravaException catch (e) {
+      if (!ref.mounted) return;
       state = state.copyWith(message: () => e.message);
     } catch (_) {
+      if (!ref.mounted) return;
       state = state.copyWith(message: () => 'Strava login was cancelled.');
     }
   }
@@ -194,7 +202,9 @@ class StravaController extends Notifier<StravaStatus> {
   /// Forgets the tokens. The Client ID and secret stay so Connect works again.
   Future<void> disconnect() async {
     await _store.clearTokens();
+    if (!ref.mounted) return;
     await deleteTrainingKey(_db, TrainingKeys.stravaConnected);
+    if (!ref.mounted) return;
     unawaited(ref.read(trainingSchedulerProvider).cancel());
     state = state.copyWith(connected: false);
   }
@@ -202,7 +212,9 @@ class StravaController extends Notifier<StravaStatus> {
   /// Forgets the Client ID, secret and tokens.
   Future<void> removeClient() async {
     await _store.clearAll();
+    if (!ref.mounted) return;
     await deleteTrainingKey(_db, TrainingKeys.stravaConnected);
+    if (!ref.mounted) return;
     unawaited(ref.read(trainingSchedulerProvider).cancel());
     state = state.copyWith(configured: false, connected: false);
   }
@@ -212,7 +224,7 @@ class StravaController extends Notifier<StravaStatus> {
     if (state.syncing) return;
     if (!ref.read(featureEnabledProvider(AppFeature.training))) return;
     if (!state.loaded) await _load();
-    if (!state.connected) return;
+    if (!ref.mounted || !state.connected) return;
     state = state.copyWith(syncing: true);
     try {
       final result = await StravaSync(
@@ -221,13 +233,15 @@ class StravaController extends Notifier<StravaStatus> {
         store: _store,
         now: ref.read(clockProvider),
       ).sync();
+      if (!ref.mounted) return;
       if (result.error != null && !(await _hasTokens())) {
+        if (!ref.mounted) return;
         state = state.copyWith(connected: false);
       }
     } catch (_) {
       // Database or plugin trouble: leave the last good state in place.
     } finally {
-      state = state.copyWith(syncing: false);
+      if (ref.mounted) state = state.copyWith(syncing: false);
     }
   }
 
