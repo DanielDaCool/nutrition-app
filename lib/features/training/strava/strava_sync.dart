@@ -55,6 +55,14 @@ class StravaSync {
   /// How far back the very first sync looks.
   final int firstSyncDays;
 
+  /// Activities per list request, and how many pages one sync reads.
+  static const listPageSize = 100;
+  static const maxListPages = 5;
+
+  /// A lift with no sets is re-fetched (Hevy may not have written its text
+  /// yet) only while it started within this long ago.
+  static const liftRetryWindow = Duration(hours: 48);
+
   bool _running = false;
 
   Future<StravaSyncResult> sync() async {
@@ -140,7 +148,16 @@ class StravaSync {
         ? started.subtract(Duration(days: firstSyncDays))
         : through.subtract(const Duration(days: 2));
 
-    final listed = await api.listActivities(after: after);
+    final listed = <Map<String, dynamic>>[];
+    for (var page = 1; page <= maxListPages; page++) {
+      final batch = await api.listActivities(
+        after: after,
+        perPage: listPageSize,
+        page: page,
+      );
+      listed.addAll(batch);
+      if (batch.length < listPageSize) break;
+    }
     final wanted = [
       for (final a in listed)
         if (kindOfStravaActivity(a) != null && a['id'] is num) a,
@@ -166,7 +183,8 @@ class StravaSync {
       final retryLift =
           existing != null &&
           kind == TrainingActivityKind.lift &&
-          !withSets.contains(id);
+          !withSets.contains(id) &&
+          started.difference(_start(a)) < liftRetryWindow;
       if (existing != null && !retryLift) continue;
       if (budget == 0) {
         more = true;
