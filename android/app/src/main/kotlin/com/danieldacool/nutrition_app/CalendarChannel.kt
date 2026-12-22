@@ -77,7 +77,7 @@ class CalendarChannel(
         else result.success(null)
       "deleteEvent" ->
         if (hasPermission()) background(result) { deleteEvent(call); null }
-        else result.success(null)
+        else result.error("calendar", "no calendar permission", null)
       else -> result.notImplemented()
     }
   }
