@@ -21,6 +21,7 @@ import '../targets/checkin_screen.dart';
 import '../targets/engine/engine.dart';
 import '../targets/engine/explain.dart';
 import '../targets/targets_providers.dart';
+import '../training/widgets/training_settings_section.dart';
 import '../weight/weight_providers.dart';
 import 'choose_features_screen.dart';
 import 'data_export.dart';
@@ -79,6 +80,8 @@ class SettingsScreen extends ConsumerWidget {
             if (ref.watch(featureEnabledProvider(AppFeature.activity)))
               const StepGoalSettingsTile(),
           ],
+          // Hides itself while the Training feature is off.
+          const TrainingSettingsSection(),
           const Divider(),
           ListTile(
             key: const Key('chooseFeaturesTile'),

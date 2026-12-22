@@ -54,6 +54,11 @@ _rowReaders = {
   'workouts': (j) => Workout.fromJson(j, serializer: _serializer),
   'manual_exercises': (j) =>
       ManualExercise.fromJson(j, serializer: _serializer),
+  'training_activities': (j) =>
+      TrainingActivity.fromJson(j, serializer: _serializer),
+  'lift_sets': (j) => LiftSet.fromJson(j, serializer: _serializer),
+  'training_overrides': (j) =>
+      TrainingOverride.fromJson(j, serializer: _serializer),
   'target_history': (j) => TargetRecord.fromJson(j, serializer: _serializer),
   'key_values': (j) => KeyValue.fromJson(j, serializer: _serializer),
 };
@@ -143,6 +148,17 @@ void _upgrade(
   if (from < 3) {
     for (final row in tables['profiles'] ?? const <Map<String, dynamic>>[]) {
       row.putIfAbsent('goalDirection', () => 0);
+    }
+  }
+  if (from < 4) {
+    // The training tables are new in v4: an older backup has none, which
+    // restores as empty tables (same as the migration creating them empty).
+    for (final name in const [
+      'training_activities',
+      'lift_sets',
+      'training_overrides',
+    ]) {
+      tables.putIfAbsent(name, () => <Map<String, dynamic>>[]);
     }
   }
 }

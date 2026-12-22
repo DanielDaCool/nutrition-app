@@ -15,6 +15,7 @@ import '../features/settings/settings_screen.dart';
 import '../features/settings/setup_screen.dart';
 import '../features/targets/targets_providers.dart';
 import '../features/today/today_screen.dart';
+import '../features/training/strava/strava_connection.dart';
 import '../features/training/training_screen.dart';
 import '../features/weight/weight_providers.dart';
 import 'install_hint_banner.dart';
@@ -138,6 +139,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _refreshBackgroundWrites();
       _checkDayRollover();
       _sync();
     }
@@ -155,11 +157,20 @@ class _HomeShellState extends ConsumerState<HomeShell>
     ref.invalidate(dashboardWindowProvider);
   }
 
+  /// The hourly Strava sync writes from another isolate, which drift's
+  /// streams here can't see: tell them those tables changed.
+  void _refreshBackgroundWrites() {
+    final db = ref.read(databaseProvider);
+    db.markTablesUpdated([db.trainingActivities, db.liftSets, db.keyValues]);
+  }
+
   void _sync() {
     if (!mounted) return;
     // No Health Connect on web.
     if (ref.read(isWebProvider)) return;
     ref.read(healthSyncProvider.notifier).syncNow();
+    // Strava runs and lifts (does nothing unless connected).
+    unawaited(ref.read(stravaControllerProvider.notifier).syncNow());
   }
 
   void _offerSetup() {

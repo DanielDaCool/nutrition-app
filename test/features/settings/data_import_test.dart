@@ -16,7 +16,9 @@ final now = DateTime(2026, 10, 6, 9);
 /// accepts it. Used by tests that deliberately modify a backup after
 /// exporting it.
 String resign(Map<String, dynamic> data) {
-  final without = <String, dynamic>{}..addAll(data)..remove('checksum');
+  final without = <String, dynamic>{}
+    ..addAll(data)
+    ..remove('checksum');
   final checksum = exportChecksumOf(without);
   return jsonEncode({...data, 'checksum': checksum.toString()});
 }
@@ -143,6 +145,41 @@ Future<void> seedEverything(AppDatabase db) async {
         ),
       );
   await db
+      .into(db.trainingActivities)
+      .insert(
+        TrainingActivitiesCompanion.insert(
+          id: const Value(12345678901),
+          dayKey: '2026-10-05',
+          startTime: now,
+          kind: 1,
+          name: 'Legs',
+          movingSeconds: 3600,
+          syncedAt: now,
+        ),
+      );
+  await db
+      .into(db.liftSets)
+      .insert(
+        LiftSetsCompanion.insert(
+          activityId: 12345678901,
+          dayKey: '2026-10-05',
+          exerciseName: 'Squat',
+          setNumber: 1,
+          weightKg: 100,
+          reps: 5,
+        ),
+      );
+  await db
+      .into(db.trainingOverrides)
+      .insert(
+        TrainingOverridesCompanion.insert(
+          dayKey: '2026-10-07',
+          kind: 1,
+          newDayKey: const Value('2026-10-08'),
+          createdAt: now,
+        ),
+      );
+  await db
       .into(db.keyValues)
       .insert(KeyValuesCompanion.insert(key: 'hc.stepGoal', value: '8000'));
 }
@@ -265,10 +302,7 @@ void main() {
 
     await restoreExport(
       target,
-      parseExport(
-        resign(data),
-        currentSchemaVersion: target.schemaVersion,
-      ),
+      parseExport(resign(data), currentSchemaVersion: target.schemaVersion),
     );
     final profile = await target.select(target.profiles).getSingle();
     expect(profile.goalDirection, 0);
@@ -282,13 +316,77 @@ void main() {
 
     await restoreExport(
       target,
-      parseExport(
-        resign(data),
-        currentSchemaVersion: target.schemaVersion,
-      ),
+      parseExport(resign(data), currentSchemaVersion: target.schemaVersion),
     );
     expect(await target.select(target.manualExercises).get(), isEmpty);
     expect(await target.select(target.weighIns).get(), hasLength(1));
+  });
+
+  test('a v3 backup without the training tables imports', () async {
+    await seedEverything(source);
+    final data = jsonDecode(await exportText(source)) as Map<String, dynamic>;
+    data['schemaVersion'] = 3;
+    for (final t in [
+      'training_activities',
+      'lift_sets',
+      'training_overrides',
+    ]) {
+      (data['tables'] as Map).remove(t);
+    }
+    await restoreExport(
+      target,
+      parseExport(resign(data), currentSchemaVersion: target.schemaVersion),
+    );
+    expect(await target.select(target.trainingActivities).get(), isEmpty);
+    expect(await target.select(target.liftSets).get(), isEmpty);
+    expect(await target.select(target.trainingOverrides).get(), isEmpty);
+    expect(await target.select(target.weighIns).get(), hasLength(1));
+  });
+
+  test('a v2 backup gets goalDirection and no training tables', () async {
+    await seedEverything(source);
+    final data = jsonDecode(await exportText(source)) as Map<String, dynamic>;
+    data['schemaVersion'] = 2;
+    ((data['tables'] as Map)['profiles'] as List).single.remove(
+      'goalDirection',
+    );
+    for (final t in [
+      'training_activities',
+      'lift_sets',
+      'training_overrides',
+    ]) {
+      (data['tables'] as Map).remove(t);
+    }
+    await restoreExport(
+      target,
+      parseExport(resign(data), currentSchemaVersion: target.schemaVersion),
+    );
+    expect((await target.select(target.profiles).getSingle()).goalDirection, 0);
+    expect(await target.select(target.liftSets).get(), isEmpty);
+  });
+
+  test('a v1 backup upgrades through every step', () async {
+    await seedEverything(source);
+    final data = jsonDecode(await exportText(source)) as Map<String, dynamic>;
+    data['schemaVersion'] = 1;
+    ((data['tables'] as Map)['profiles'] as List).single.remove(
+      'goalDirection',
+    );
+    for (final t in [
+      'manual_exercises',
+      'training_activities',
+      'lift_sets',
+      'training_overrides',
+    ]) {
+      (data['tables'] as Map).remove(t);
+    }
+    await restoreExport(
+      target,
+      parseExport(resign(data), currentSchemaVersion: target.schemaVersion),
+    );
+    expect((await target.select(target.profiles).getSingle()).goalDirection, 0);
+    expect(await target.select(target.manualExercises).get(), isEmpty);
+    expect(await target.select(target.trainingActivities).get(), isEmpty);
   });
 
   group('rejects', () {

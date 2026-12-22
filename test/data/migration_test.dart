@@ -125,6 +125,111 @@ void main() {
     },
   );
 
+  /// Drops the v4 training tables, like a file written before they existed.
+  Future<void> dropTrainingTables(AppDatabase db) async {
+    await db.customStatement('DROP TABLE lift_sets');
+    await db.customStatement('DROP TABLE training_overrides');
+    await db.customStatement('DROP TABLE training_activities');
+  }
+
+  Future<void> expectTrainingTablesWork(AppDatabase db) async {
+    await db
+        .into(db.trainingActivities)
+        .insert(
+          TrainingActivitiesCompanion.insert(
+            id: const Value(12345678901),
+            dayKey: '2026-12-27',
+            startTime: DateTime(2026, 12, 27, 18),
+            kind: 1,
+            name: 'Legs',
+            movingSeconds: 3600,
+            syncedAt: DateTime(2026, 12, 27, 20),
+          ),
+        );
+    await db
+        .into(db.liftSets)
+        .insert(
+          LiftSetsCompanion.insert(
+            activityId: 12345678901,
+            dayKey: '2026-12-27',
+            exerciseName: 'Squat',
+            setNumber: 1,
+            weightKg: 100,
+            reps: 5,
+          ),
+        );
+    await db
+        .into(db.trainingOverrides)
+        .insert(
+          TrainingOverridesCompanion.insert(
+            dayKey: '2026-12-30',
+            kind: 0,
+            createdAt: DateTime(2026, 12, 27),
+          ),
+        );
+    expect(await db.select(db.liftSets).get(), hasLength(1));
+    final idx = await db
+        .customSelect(
+          "SELECT sql FROM sqlite_master WHERE type = 'index' "
+          "AND name = 'training_overrides_day_idx'",
+        )
+        .get();
+    expect(idx, hasLength(1));
+    expect(idx.single.read<String>('sql').toUpperCase(), contains('UNIQUE'));
+  }
+
+  test('v3 install without the training tables gets them', () async {
+    final db0 = open();
+    await db0.customSelect('SELECT 1').get();
+    await dropTrainingTables(db0);
+    await db0.customStatement('PRAGMA user_version = 3');
+    await db0.close();
+
+    final db = open();
+    addTearDown(db.close);
+    await expectTrainingTablesWork(db);
+  });
+
+  test('v2 install walks through v3 and v4', () async {
+    await makeV2((db) async {
+      await dropTrainingTables(db);
+      await db.customStatement(
+        'ALTER TABLE profiles DROP COLUMN goal_direction',
+      );
+    });
+    final db = open();
+    addTearDown(db.close);
+    await expectTrainingTablesWork(db);
+    await db
+        .into(db.profiles)
+        .insert(
+          ProfilesCompanion.insert(
+            sex: 0,
+            birthDate: DateTime(1996, 9, 25),
+            heightCm: 180,
+            activityLevel: 2,
+            goalWeightKg: 75,
+            updatedAt: DateTime(2026, 9, 25),
+          ),
+        );
+    expect((await db.select(db.profiles).getSingle()).goalDirection, 0);
+  });
+
+  test('v1 install walks through every step to v4', () async {
+    await makeV1((db) async {
+      await dropTrainingTables(db);
+      await db.customStatement('DROP TABLE manual_exercises');
+      await db.customStatement(
+        'ALTER TABLE profiles DROP COLUMN goal_direction',
+      );
+    });
+    final db = open();
+    addTearDown(db.close);
+    await expectTrainingTablesWork(db);
+    final days = await loadActivityRange(db, '2026-09-25', '2026-09-25');
+    expect(days.single.workouts, isEmpty);
+  });
+
   test('bumping schemaVersion needs a migration step and an import upgrade', () {
     // This number changed? A schema change needs all of:
     //  1. A migration step in AppDatabase.migration (lib/data/db/database.dart)
@@ -138,6 +243,6 @@ void main() {
     // through unnoticed.
     final db = open();
     addTearDown(db.close);
-    expect(db.schemaVersion, 3);
+    expect(db.schemaVersion, 4);
   });
 }
