@@ -24,4 +24,37 @@ class TrainingKeys {
 
   /// "1" while a Strava account is connected (tokens live in secure storage).
   static const stravaConnected = 'training.stravaConnected';
+
+  /// Regular week + lift names, JSON (see regular_week.dart).
+  static const week = 'training.week';
+
+  /// PlanStyle name: `easyOnly` or `easyPlusFaster`.
+  static const planStyle = 'training.planStyle';
+
+  /// Plan end day key (a Saturday). Absent = 2027-04-10.
+  static const endDate = 'training.endDate';
+
+  /// "0" turns the optional 3 km time trial off; absent = on.
+  static const timeTrial = 'training.timeTrial';
+
+  /// Typed start km. Absent = last full week before week 1 from Strava, or 10.
+  static const startKm = 'training.startKm';
+
+  /// "HH:mm" of the daily session notification. Absent = 07:00.
+  static const notifyTime = 'training.notifyTime';
+
+  /// "1" while the daily session notification is switched on. Absent = off.
+  static const notifyEnabled = 'training.notifyEnabled';
+
+  /// Day key of the last day a session notification was posted.
+  static const lastNotified = 'training.lastNotified';
+
+  /// Id of the device calendar the sessions are written to.
+  static const calendarId = 'training.calendarId';
+
+  /// JSON list of the calendar events the app wrote (see calendar_logic.dart).
+  static const calendarEvents = 'training.calendarEvents';
+
+  /// Day key of the last calendar rewrite (once a day on app open).
+  static const calendarSyncedOn = 'training.calendarSyncedOn';
 }

@@ -35,9 +35,16 @@ class TrainingScheduler {
 }
 
 final trainingSchedulerProvider = Provider<TrainingScheduler>(
-  (ref) => const TrainingScheduler(
+  (ref) => TrainingScheduler(
     register: registerTrainingBackgroundSync,
-    cancel: cancelTrainingBackgroundSync,
+    // The hourly job also posts the session notification: keep it then.
+    cancel: () async {
+      final notify = await readTrainingKey(
+        ref.read(databaseProvider),
+        TrainingKeys.notifyEnabled,
+      );
+      if (notify != '1') await cancelTrainingBackgroundSync();
+    },
   ),
 );
 

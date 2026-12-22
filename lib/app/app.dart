@@ -15,6 +15,7 @@ import '../features/settings/settings_screen.dart';
 import '../features/settings/setup_screen.dart';
 import '../features/targets/targets_providers.dart';
 import '../features/today/today_screen.dart';
+import '../features/training/plan_providers.dart';
 import '../features/training/strava/strava_connection.dart';
 import '../features/training/training_screen.dart';
 import '../features/weight/weight_providers.dart';
@@ -147,7 +148,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   /// If the calendar day moved on while the app was in the background,
   /// refreshes the providers that cache "today" for as long as they run
-  /// (Progress's trend, the Dashboard charts' window). Today's own day switch is
+  /// (Progress's trend, the Dashboard charts' window, the Training view). Today's own day switch is
   /// handled by TodayScreen; this only covers the other tabs.
   void _checkDayRollover() {
     final now = dayKeyOf(ref.read(clockProvider)());
@@ -155,6 +156,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _lastDayKey = now;
     ref.invalidate(weightTrendProvider);
     ref.invalidate(dashboardWindowProvider);
+    // The Training tab and the Today card capture "today" once.
+    ref.invalidate(trainingViewProvider);
   }
 
   /// The hourly Strava sync writes from another isolate, which drift's
@@ -171,6 +174,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
     ref.read(healthSyncProvider.notifier).syncNow();
     // Strava runs and lifts (does nothing unless connected).
     unawaited(ref.read(stravaControllerProvider.notifier).syncNow());
+    // Today's session notification and the calendar events (training).
+    unawaited(ref.read(trainingOnOpenProvider)());
   }
 
   void _offerSetup() {

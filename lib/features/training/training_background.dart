@@ -11,6 +11,7 @@ import 'strava/strava_api.dart';
 import 'strava/strava_store.dart';
 import 'strava/strava_sync.dart';
 import 'training_kinds.dart';
+import 'training_notifications.dart';
 import 'training_repository.dart';
 
 /// Unique name and task name of the periodic Strava sync.
@@ -27,6 +28,8 @@ void trainingCallbackDispatcher() {
     }
     WidgetsFlutterBinding.ensureInitialized();
     final db = AppDatabase.defaults();
+    // Posts today's session notification when it is due (hourly granularity).
+    await runNotifyCheck(db, DateTime.now(), LocalSessionNotifier());
     final client = http.Client();
     try {
       final store = SecureStravaStore();
@@ -71,7 +74,7 @@ Future<void> cancelTrainingBackgroundSync() async {
 }
 
 /// Called at app start: keeps the hourly job registered while Strava is
-/// connected (and gone otherwise).
+/// connected or the session notification is on (and gone otherwise).
 Future<void> syncBackgroundJobWithConnection(
   AppDatabase db, {
   StravaStore? store,
@@ -91,7 +94,8 @@ Future<void> syncBackgroundJobWithConnection(
       connected = false;
     }
   }
-  if (connected) {
+  final notify = await readTrainingKey(db, TrainingKeys.notifyEnabled);
+  if (connected || notify == '1') {
     await registerTrainingBackgroundSync();
   } else {
     await cancelTrainingBackgroundSync();
