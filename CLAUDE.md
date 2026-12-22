@@ -15,6 +15,7 @@ Plan of record: `docs/plan.md`. Calorie engine spec: `docs/engine.md`.
   storing the database in the browser.
 - Health: `health` 13.x (Health Connect, Android only). Barcode: `mobile_scanner`.
   Charts: `fl_chart`. File picking (backup restore, incl. on web): `file_picker`.
+- Training: `flutter_web_auth_2` (Strava OAuth sign-in) and `flutter_secure_storage` (Strava Client ID/secret/tokens). Those secrets live only in `flutter_secure_storage`, never in the DB or backups.
 - Don't add or upgrade packages without the lead's approval.
 
 ## Commands
@@ -43,7 +44,7 @@ matching `vX.Y` tag on that commit. Don't do this unless asked.
 - Tests: in-memory DB via `test/helpers/test_db.dart`. HTTP via `package:http/testing.dart` `MockClient`. No real network in tests.
 - Pure logic (math, parsing) lives in plain Dart files with no Flutter/DB imports, so it's unit-testable.
 - UI: Material 3, English. Keep screens simple; show loading and error states from `AsyncValue`.
-- KeyValues keys are prefixed by owner: `describe.` (food agent), `hc.` (Health Connect agent), `app.` (lead, app-shell state like the install hint and update-check timestamps — see Ownership below).
+- KeyValues keys are prefixed by owner: `describe.` (food agent), `hc.` (Health Connect agent), `training.` (training agent), `app.` (lead, app-shell state like the install hint and update-check timestamps — see Ownership below).
 - `lib/features/settings/data_import.dart` is the one file that writes every table, by design: restoring a backup replaces everything on the device, so it has to bypass the per-feature table owners below. No other file should write a table it doesn't own.
 - Schema changes. A change to `lib/data/db/tables.dart` needs all three:
   1. A migration step in `AppDatabase.migration` (`lib/data/db/database.dart`), bumping `schemaVersion`.
@@ -58,6 +59,9 @@ matching `vX.Y` tag on that commit. Don't do this unless asked.
 | B. Food logging | food agent | `lib/features/food/**`, `test/features/food/**` | Foods, FoodLogEntries, SavedMeals, SavedMealItems, DayStatuses, KeyValues (keys prefixed `describe.`) |
 | C. Health Connect | health agent | `lib/features/activity/**`, `test/features/activity/**` | DailySteps, Workouts, KeyValues (keys prefixed `hc.`) |
 | D. Weight, Today, Dashboard | charts agent | `lib/features/weight/**`, `lib/features/today/**`, `lib/features/dashboard/**`, `test/features/{weight,today,dashboard}/**` | WeighIns |
+| F. Training | training agent | `lib/features/training/**`, `test/features/training/**` | TrainingActivities, LiftSets, TrainingOverrides, KeyValues (keys prefixed `training.`) |
+
+Note on D: Weight, Today and Dashboard content is composed into the Progress tab by `lib/features/dashboard/progress_screen.dart`. The app's display name is "Health" (repo and APK stay `nutrition`). The bottom bar is Today · Training · Progress · Settings; the Training tab is Android-only. The DB `schemaVersion` is now 4.
 
 Contract names (keep them; replace stub bodies):
 - A: `currentTargetsProvider`, `checkInDueProvider`, `CheckInScreen`, `SettingsScreen`, `ChooseFeaturesScreen`
@@ -72,4 +76,5 @@ Need a change in a file you don't own (schema, pubspec, manifest, contracts)? Do
    2. Wrap every entry point of the feature's UI (tabs, screens, cards, buttons, settings rows) in `if (ref.watch(featureEnabledProvider(AppFeature.yourFeature)))`. With the gate off, the app must look and behave exactly as it did before the feature existed: no dead buttons, no empty gaps, and existing data still works.
    3. Gate only UI and user-triggered behavior. Never gate database schema changes, migrations, or changes to models and enums: those must always run.
    4. Add a widget test that overrides `featureEnabledProvider` to return false for the feature, and checks that its UI is gone and the screen still renders without errors.
+   Values can be `retired: true` (the feature's code was removed): hidden from Choose features, always off, and kept in the enum so old backups naming its key still work.
 * PR labels. Label every PR with exactly one of `feature`, `bug fix`, `design`, `docs`, `ci`. Only `feature` PRs follow the steps above.
