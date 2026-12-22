@@ -15,6 +15,17 @@ class ChannelCalendarGateway implements CalendarGateway {
   final MethodChannel _channel;
 
   @override
+  Future<bool> hasPermission() async {
+    try {
+      return await _channel.invokeMethod<bool>('hasPermission') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  @override
   Future<bool> requestPermission() async {
     try {
       return await _channel.invokeMethod<bool>('requestPermission') ?? false;

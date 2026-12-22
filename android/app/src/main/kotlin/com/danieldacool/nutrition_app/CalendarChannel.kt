@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.provider.CalendarContract
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -12,6 +14,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.TimeZone
+import java.util.concurrent.Executors
 
 // Calendar access for the Training feature: list writable calendars, insert
 // and delete events through CalendarContract.
@@ -22,26 +25,40 @@ class CalendarChannel(
   private val channel = MethodChannel(messenger, "nutrition_app/calendar")
   private var pendingPermission: MethodChannel.Result? = null
 
+  // ContentResolver calls can block, so they run on one background thread and
+  // the reply goes back to the main thread.
+  private val executor = Executors.newSingleThreadExecutor()
+  private val mainHandler = Handler(Looper.getMainLooper())
+
+  private fun background(result: MethodChannel.Result, work: () -> Any?) {
+    executor.execute {
+      try {
+        val value = work()
+        mainHandler.post { result.success(value) }
+      } catch (e: Exception) {
+        mainHandler.post { result.error("calendar", e.message, null) }
+      }
+    }
+  }
+
   init {
     channel.setMethodCallHandler(this)
   }
 
   override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-    try {
-      when (call.method) {
-        "requestPermission" -> requestPermission(result)
-        "writableCalendars" ->
-          if (hasPermission()) result.success(writableCalendars()) else result.success(emptyList<Any>())
-        "createEvent" ->
-          if (hasPermission()) result.success(createEvent(call)) else result.success(null)
-        "deleteEvent" -> {
-          if (hasPermission()) deleteEvent(call)
-          result.success(null)
-        }
-        else -> result.notImplemented()
-      }
-    } catch (e: Exception) {
-      result.error("calendar", e.message, null)
+    when (call.method) {
+      "hasPermission" -> result.success(hasPermission())
+      "requestPermission" -> requestPermission(result)
+      "writableCalendars" ->
+        if (hasPermission()) background(result) { writableCalendars() }
+        else result.success(emptyList<Any>())
+      "createEvent" ->
+        if (hasPermission()) background(result) { createEvent(call) }
+        else result.success(null)
+      "deleteEvent" ->
+        if (hasPermission()) background(result) { deleteEvent(call); null }
+        else result.success(null)
+      else -> result.notImplemented()
     }
   }
 
@@ -88,7 +105,8 @@ class CalendarChannel(
       CalendarContract.Calendars.ACCOUNT_NAME,
     )
     val selection =
-      "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR}"
+      "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR}" +
+        " AND ${CalendarContract.Calendars.VISIBLE} = 1"
     activity.contentResolver
       .query(CalendarContract.Calendars.CONTENT_URI, projection, selection, null, null)
       ?.use { c ->
@@ -123,8 +141,14 @@ class CalendarChannel(
 
   private fun deleteEvent(call: MethodCall) {
     val eventId = call.argument<String>("eventId")?.toLongOrNull() ?: return
+    val calendarId = call.argument<String>("calendarId")?.toLongOrNull() ?: return
     val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
-    activity.contentResolver.delete(uri, null, null)
+    // Only delete when the event is still in the calendar we wrote it to.
+    activity.contentResolver.delete(
+      uri,
+      "${CalendarContract.Events.CALENDAR_ID} = ?",
+      arrayOf(calendarId.toString()),
+    )
   }
 
   companion object {

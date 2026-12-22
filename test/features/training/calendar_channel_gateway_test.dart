@@ -25,6 +25,7 @@ void main() {
   test('permission and calendars', () async {
     mock((c) async {
       if (c.method == 'requestPermission') return true;
+      if (c.method == 'hasPermission') return false;
       return [
         {'id': '3', 'name': 'Home', 'account': 'a@b.c'},
         {'id': '4', 'name': 'Local'},
@@ -32,6 +33,8 @@ void main() {
     });
     final g = ChannelCalendarGateway();
     expect(await g.requestPermission(), isTrue);
+    expect(await g.hasPermission(), isFalse);
+    expect(calls.last.method, 'hasPermission');
     final cals = await g.writableCalendars();
     expect(cals.map((c) => c.id), ['3', '4']);
     expect(cals.first.account, 'a@b.c');
@@ -67,6 +70,7 @@ void main() {
     mock((c) async => throw PlatformException(code: 'x'));
     final g = ChannelCalendarGateway();
     expect(await g.requestPermission(), isFalse);
+    expect(await g.hasPermission(), isFalse);
     expect(await g.writableCalendars(), isEmpty);
     expect(
       await g.createEvent(
