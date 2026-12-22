@@ -1,6 +1,7 @@
 // Connect / disconnect and the app-wide sync entry point for Strava.
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
@@ -112,6 +113,12 @@ class StravaController extends Notifier<StravaStatus> {
           (await _store.clientId()) != null &&
           (await _store.clientSecret()) != null;
       final connected = (await _store.tokens()) != null;
+      if (!connected &&
+          await readTrainingKey(_db, TrainingKeys.stravaConnected) != null) {
+        // A restored backup carries the flag but never the tokens.
+        await deleteTrainingKey(_db, TrainingKeys.stravaConnected);
+        unawaited(ref.read(trainingSchedulerProvider).cancel());
+      }
       if (!ref.mounted) return;
       state = state.copyWith(
         loaded: true,
@@ -141,10 +148,17 @@ class StravaController extends Notifier<StravaStatus> {
         return;
       }
       final api = ref.read(stravaApiProvider);
+      final state0 = _newState();
       final result = await ref.read(stravaAuthLauncherProvider)(
-        api.authorizeUri(id).toString(),
+        api.authorizeUri(id, state: state0).toString(),
       );
       final uri = Uri.parse(result);
+      if (uri.queryParameters['state'] != state0) {
+        state = state.copyWith(
+          message: () => 'Strava login could not be verified. Try again.',
+        );
+        return;
+      }
       final code = uri.queryParameters['code'];
       if (code == null || uri.queryParameters['error'] != null) {
         state = state.copyWith(message: () => 'Strava login was cancelled.');
@@ -160,6 +174,14 @@ class StravaController extends Notifier<StravaStatus> {
     } catch (_) {
       state = state.copyWith(message: () => 'Strava login was cancelled.');
     }
+  }
+
+  static String _newState() {
+    final r = Random.secure();
+    return List.generate(
+      16,
+      (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
   }
 
   /// Forgets the tokens. The Client ID and secret stay so Connect works again.

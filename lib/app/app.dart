@@ -139,6 +139,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _refreshBackgroundWrites();
       _checkDayRollover();
       _sync();
     }
@@ -154,6 +155,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _lastDayKey = now;
     ref.invalidate(weightTrendProvider);
     ref.invalidate(dashboardWindowProvider);
+  }
+
+  /// The hourly Strava sync writes from another isolate, which drift's
+  /// streams here can't see: tell them those tables changed.
+  void _refreshBackgroundWrites() {
+    final db = ref.read(databaseProvider);
+    db.markTablesUpdated([db.trainingActivities, db.liftSets, db.keyValues]);
   }
 
   void _sync() {

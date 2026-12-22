@@ -72,9 +72,26 @@ Future<void> cancelTrainingBackgroundSync() async {
 
 /// Called at app start: keeps the hourly job registered while Strava is
 /// connected (and gone otherwise).
-Future<void> syncBackgroundJobWithConnection(AppDatabase db) async {
-  final connected = await readTrainingKey(db, TrainingKeys.stravaConnected);
-  if (connected == '1') {
+Future<void> syncBackgroundJobWithConnection(
+  AppDatabase db, {
+  StravaStore? store,
+}) async {
+  var connected =
+      await readTrainingKey(db, TrainingKeys.stravaConnected) == '1';
+  if (connected) {
+    // A restored backup has the flag but no tokens: drop the flag.
+    bool hasTokens;
+    try {
+      hasTokens = (await (store ?? SecureStravaStore()).tokens()) != null;
+    } catch (_) {
+      hasTokens = true;
+    }
+    if (!hasTokens) {
+      await deleteTrainingKey(db, TrainingKeys.stravaConnected);
+      connected = false;
+    }
+  }
+  if (connected) {
     await registerTrainingBackgroundSync();
   } else {
     await cancelTrainingBackgroundSync();
