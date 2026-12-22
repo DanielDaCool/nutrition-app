@@ -17,6 +17,7 @@ import '../features/targets/targets_providers.dart';
 import '../features/today/today_screen.dart';
 import '../features/training/plan_providers.dart';
 import '../features/training/strava/strava_connection.dart';
+import '../features/training/training_chart_providers.dart';
 import '../features/training/training_screen.dart';
 import '../features/weight/weight_providers.dart';
 import 'install_hint_banner.dart';
@@ -157,6 +158,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     ref.invalidate(dashboardWindowProvider);
     // The Training tab and the Today card capture "today" once.
     ref.invalidate(trainingViewProvider);
+    ref.invalidate(trainingChartWindowProvider);
   }
 
   void _sync() {
