@@ -1,0 +1,133 @@
+package com.danieldacool.nutrition_app
+
+import android.Manifest
+import android.app.Activity
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.pm.PackageManager
+import android.provider.CalendarContract
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.util.TimeZone
+
+// Calendar access for the Training feature: list writable calendars, insert
+// and delete events through CalendarContract.
+class CalendarChannel(
+  private val activity: Activity,
+  messenger: BinaryMessenger,
+) : MethodChannel.MethodCallHandler {
+  private val channel = MethodChannel(messenger, "nutrition_app/calendar")
+  private var pendingPermission: MethodChannel.Result? = null
+
+  init {
+    channel.setMethodCallHandler(this)
+  }
+
+  override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+    try {
+      when (call.method) {
+        "requestPermission" -> requestPermission(result)
+        "writableCalendars" ->
+          if (hasPermission()) result.success(writableCalendars()) else result.success(emptyList<Any>())
+        "createEvent" ->
+          if (hasPermission()) result.success(createEvent(call)) else result.success(null)
+        "deleteEvent" -> {
+          if (hasPermission()) deleteEvent(call)
+          result.success(null)
+        }
+        else -> result.notImplemented()
+      }
+    } catch (e: Exception) {
+      result.error("calendar", e.message, null)
+    }
+  }
+
+  private fun hasPermission(): Boolean =
+    ContextCompat.checkSelfPermission(activity, Manifest.permission.READ_CALENDAR) ==
+      PackageManager.PERMISSION_GRANTED &&
+      ContextCompat.checkSelfPermission(activity, Manifest.permission.WRITE_CALENDAR) ==
+      PackageManager.PERMISSION_GRANTED
+
+  private fun requestPermission(result: MethodChannel.Result) {
+    if (hasPermission()) {
+      result.success(true)
+      return
+    }
+    if (pendingPermission != null) {
+      result.success(false)
+      return
+    }
+    pendingPermission = result
+    ActivityCompat.requestPermissions(
+      activity,
+      arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
+      REQUEST_CODE,
+    )
+  }
+
+  /// Called from MainActivity.onRequestPermissionsResult. Returns true when
+  /// the result was ours.
+  fun onPermissionResult(requestCode: Int, grantResults: IntArray): Boolean {
+    if (requestCode != REQUEST_CODE) return false
+    val granted =
+      grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+    val pending = pendingPermission
+    pendingPermission = null
+    pending?.success(granted)
+    return true
+  }
+
+  private fun writableCalendars(): List<Map<String, Any?>> {
+    val out = ArrayList<Map<String, Any?>>()
+    val projection = arrayOf(
+      CalendarContract.Calendars._ID,
+      CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+      CalendarContract.Calendars.ACCOUNT_NAME,
+    )
+    val selection =
+      "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ${CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR}"
+    activity.contentResolver
+      .query(CalendarContract.Calendars.CONTENT_URI, projection, selection, null, null)
+      ?.use { c ->
+        while (c.moveToNext()) {
+          out.add(
+            mapOf(
+              "id" to c.getLong(0).toString(),
+              "name" to (c.getString(1) ?: ""),
+              "account" to c.getString(2),
+            ),
+          )
+        }
+      }
+    return out
+  }
+
+  private fun createEvent(call: MethodCall): String? {
+    val calendarId = (call.argument<String>("calendarId") ?: return null).toLongOrNull() ?: return null
+    val startMillis = (call.argument<Number>("startMillis") ?: return null).toLong()
+    val endMillis = (call.argument<Number>("endMillis") ?: return null).toLong()
+    val values = ContentValues().apply {
+      put(CalendarContract.Events.CALENDAR_ID, calendarId)
+      put(CalendarContract.Events.TITLE, call.argument<String>("title") ?: "")
+      put(CalendarContract.Events.DESCRIPTION, call.argument<String>("description") ?: "")
+      put(CalendarContract.Events.DTSTART, startMillis)
+      put(CalendarContract.Events.DTEND, endMillis)
+      put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
+    }
+    val uri = activity.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values) ?: return null
+    return ContentUris.parseId(uri).toString()
+  }
+
+  private fun deleteEvent(call: MethodCall) {
+    val eventId = call.argument<String>("eventId")?.toLongOrNull() ?: return
+    val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+    activity.contentResolver.delete(uri, null, null)
+  }
+
+  companion object {
+    private const val REQUEST_CODE = 7311
+  }
+}

@@ -9,8 +9,20 @@ import io.flutter.embedding.engine.FlutterEngine
 // FlutterFragmentActivity is required by the `health` plugin to request
 // Health Connect permissions on Android 14+.
 class MainActivity : FlutterFragmentActivity() {
+  private var calendarChannel: CalendarChannel? = null
+
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<String>,
+    grantResults: IntArray,
+  ) {
+    if (calendarChannel?.onPermissionResult(requestCode, grantResults) == true) return
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+  }
+
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
+    calendarChannel = CalendarChannel(this, flutterEngine.dartExecutor.binaryMessenger)
     cleanUpOldLockScreenNotification()
   }
 
