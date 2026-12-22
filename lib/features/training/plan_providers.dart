@@ -1,14 +1,19 @@
 // Riverpod glue for the training plan: settings, the current and next week,
 // done status and the actions the screens call.
 
+import 'dart:io' show Platform;
+
 import 'package:drift/drift.dart' hide Column;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../../core/app_features.dart';
 import '../../core/day_key.dart';
 import '../../data/db/database.dart';
 import '../../domain/models.dart';
 import '../activity/activity_providers.dart';
+import 'calendar_channel_gateway.dart';
 import 'calendar_sync.dart';
 import 'plan_logic.dart';
 import 'plan_repository.dart';
@@ -28,8 +33,12 @@ final sessionNotifierProvider = Provider<SessionNotifier>(
 );
 
 /// The device calendar API; null where it isn't available (no calendar row,
-/// no events). Replaced in tests.
-final calendarGatewayProvider = Provider<CalendarGateway?>((ref) => null);
+/// no events). Android only, and only while Training is on. Replaced in tests.
+final calendarGatewayProvider = Provider<CalendarGateway?>((ref) {
+  if (kIsWeb || !Platform.isAndroid) return null;
+  if (!ref.watch(featureEnabledProvider(AppFeature.training))) return null;
+  return ChannelCalendarGateway();
+});
 
 final trainingPlanChangedProvider = Provider<List<TrainingPlanChangedCallback>>(
   (ref) => [

@@ -33,7 +33,10 @@ abstract class CalendarGateway {
 
   /// Returns the new event's id, or null when it couldn't be created.
   Future<String?> createEvent(String calendarId, CalendarEventSpec event);
-  Future<void> deleteEvent(String calendarId, String eventId);
+
+  /// True when the event is gone (deleted, or already not there); false when
+  /// the delete failed and should be retried.
+  Future<bool> deleteEvent(String calendarId, String eventId);
 }
 
 /// Brings the calendar in line with the plan. No-op while the feature is off
@@ -55,7 +58,25 @@ Future<void> syncCalendar(
       return;
     }
     final calendarId = await readTrainingKey(db, TrainingKeys.calendarId);
-    if (calendarId == null) return;
+    if (calendarId == null) {
+      // No calendar chosen: only retry deletes that failed when it was cleared.
+      if (!await gateway.hasPermission()) return;
+      final left = WrittenEvents.parse(
+        await readTrainingKey(db, TrainingKeys.calendarEvents),
+      );
+      if (left.events.isEmpty) return;
+      final still = await _deleteAll(gateway, left.calendarId, left.events);
+      if (still.isEmpty) {
+        await deleteTrainingKey(db, TrainingKeys.calendarEvents);
+      } else {
+        await writeTrainingKey(
+          db,
+          TrainingKeys.calendarEvents,
+          WrittenEvents(events: still).toJsonString(),
+        );
+      }
+      return;
+    }
     final today = dayKeyOf(now);
     if (!force &&
         await readTrainingKey(db, TrainingKeys.calendarSyncedOn) == today) {
@@ -66,13 +87,24 @@ Future<void> syncCalendar(
     var written = WrittenEvents.parse(
       await readTrainingKey(db, TrainingKeys.calendarEvents),
     );
-    // The chosen calendar changed: clear what was written to the old one.
-    if (written.calendarId != null && written.calendarId != calendarId) {
-      for (final e in written.events) {
-        await gateway.deleteEvent(written.calendarId!, e.eventId);
+    // Events in another calendar than the chosen one (the choice changed):
+    // delete them from their own calendar. Failures stay tracked, stamped
+    // with that calendar, and are retried next sync without blocking writes
+    // to the new calendar.
+    var leftovers = <WrittenEvent>[];
+    final current = <WrittenEvent>[];
+    for (final e in written.events) {
+      final own = e.calendarId ?? written.calendarId;
+      if (own == null || own == calendarId) {
+        current.add(e);
+      } else {
+        leftovers.add(e);
       }
-      written = const WrittenEvents();
     }
+    if (leftovers.isNotEmpty) {
+      leftovers = await _deleteAll(gateway, written.calendarId, leftovers);
+    }
+    written = WrittenEvents(calendarId: calendarId, events: current);
 
     final sessions = await loadPlannedSessions(db, fromDayKey: today);
     final diff = diffEvents(
@@ -85,14 +117,19 @@ Future<void> syncCalendar(
     Future<void> save() => writeTrainingKey(
       db,
       TrainingKeys.calendarEvents,
-      WrittenEvents(calendarId: calendarId, events: kept).toJsonString(),
+      WrittenEvents(
+        calendarId: calendarId,
+        events: [...kept, ...leftovers],
+      ).toJsonString(),
     );
     // Saved after every change so an abort never orphans an event.
     await save();
     for (final e in diff.delete) {
-      await gateway.deleteEvent(calendarId, e.eventId);
-      kept.remove(e);
-      await save();
+      // A failed delete stays tracked and is retried on the next sync.
+      if (await gateway.deleteEvent(calendarId, e.eventId)) {
+        kept.remove(e);
+        await save();
+      }
     }
     for (final spec in diff.create) {
       final id = await gateway.createEvent(calendarId, spec);
@@ -125,18 +162,47 @@ Future<void> chooseCalendar(
     final written = WrittenEvents.parse(
       await readTrainingKey(db, TrainingKeys.calendarEvents),
     );
+    var still = <WrittenEvent>[];
     try {
-      if (written.calendarId != null) {
-        for (final e in written.events) {
-          await gateway.deleteEvent(written.calendarId!, e.eventId);
-        }
-      }
-    } catch (_) {}
+      still = await _deleteAll(gateway, written.calendarId, written.events);
+    } catch (_) {
+      still = written.events;
+    }
     await deleteTrainingKey(db, TrainingKeys.calendarId);
-    await deleteTrainingKey(db, TrainingKeys.calendarEvents);
+    if (still.isEmpty) {
+      await deleteTrainingKey(db, TrainingKeys.calendarEvents);
+    } else {
+      // Failed deletes stay tracked and are retried by later syncs.
+      await writeTrainingKey(
+        db,
+        TrainingKeys.calendarEvents,
+        WrittenEvents(events: still).toJsonString(),
+      );
+    }
     await deleteTrainingKey(db, TrainingKeys.calendarSyncedOn);
     return;
   }
   await writeTrainingKey(db, TrainingKeys.calendarId, calendarId);
   await syncCalendar(db, gateway, now);
+}
+
+/// Deletes [events] from the calendar each lives in ([defaultCalendarId] when
+/// it isn't stamped). Returns the ones that are still there, stamped with
+/// their calendar so they can be retried later. Never throws.
+Future<List<WrittenEvent>> _deleteAll(
+  CalendarGateway gateway,
+  String? defaultCalendarId,
+  List<WrittenEvent> events,
+) async {
+  final still = <WrittenEvent>[];
+  for (final e in events) {
+    final own = e.calendarId ?? defaultCalendarId;
+    if (own == null) continue; // nowhere known to delete from
+    var gone = false;
+    try {
+      gone = await gateway.deleteEvent(own, e.eventId);
+    } catch (_) {}
+    if (!gone) still.add(e.inCalendar(own));
+  }
+  return still;
 }
