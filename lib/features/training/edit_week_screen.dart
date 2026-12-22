@@ -185,8 +185,29 @@ class _EditWeekScreenState extends ConsumerState<EditWeekScreen> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    await ref.read(trainingPlanActionsProvider).saveRegularWeek(_week, _lifts);
-    if (mounted) Navigator.of(context).pop();
+    try {
+      await ref
+          .read(trainingPlanActionsProvider)
+          .saveRegularWeek(_week, _lifts);
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// Message when Long run or Run 2 sits on more than one day, else null.
+  String? get _duplicateError {
+    for (final (kind, name) in [
+      (WeekItemKind.longRun, 'Long run'),
+      (WeekItemKind.run2, 'Run 2'),
+    ]) {
+      final days = [
+        for (final d in weekdaysSunFirst)
+          if (_days[d]!.any((i) => i.kind == kind)) d,
+      ];
+      if (days.length > 1) return '$name can only be on one day';
+    }
+    return null;
   }
 
   @override
@@ -206,6 +227,7 @@ class _EditWeekScreenState extends ConsumerState<EditWeekScreen> {
     }
     final theme = Theme.of(context);
     final warnings = regularWeekWarnings(_week);
+    final duplicateError = _duplicateError;
     return Scaffold(
       appBar: AppBar(title: const Text('Edit week')),
       body: ListView(
@@ -271,10 +293,19 @@ class _EditWeekScreenState extends ConsumerState<EditWeekScreen> {
               label: const Text('Add lift name'),
             ),
           ),
+          if (duplicateError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                duplicateError,
+                key: const Key('duplicateError'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
           const SizedBox(height: 16),
           FilledButton(
             key: const Key('saveWeek'),
-            onPressed: _saving ? null : _save,
+            onPressed: _saving || duplicateError != null ? null : _save,
             child: const Text('Save'),
           ),
         ],

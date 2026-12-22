@@ -34,8 +34,15 @@ class FakeCalendar implements CalendarGateway {
   final events = <String, CalendarEventSpec>{};
   var nextId = 1;
   var allow = true;
+  var requestCalls = 0;
   @override
-  Future<bool> requestPermission() async => allow;
+  Future<bool> requestPermission() async {
+    requestCalls++;
+    return allow;
+  }
+
+  @override
+  Future<bool> hasPermission() async => allow;
   @override
   Future<List<DeviceCalendarInfo>> writableCalendars() async => const [
     DeviceCalendarInfo(id: 'c1', name: 'Personal', account: 'me'),
@@ -50,6 +57,15 @@ class FakeCalendar implements CalendarGateway {
   @override
   Future<void> deleteEvent(String calendarId, String eventId) async =>
       events.remove(eventId);
+}
+
+/// Creates one event, then fails.
+class _FlakyCalendar extends FakeCalendar {
+  @override
+  Future<String?> createEvent(String calendarId, CalendarEventSpec e) async {
+    if (events.isNotEmpty) throw StateError('aborted');
+    return super.createEvent(calendarId, e);
+  }
 }
 
 void main() {
@@ -131,11 +147,53 @@ void main() {
           WrittenEvent(eventId: '3', signature: a.signature),
         ],
         [a, bMoved],
+        '2027-01-06',
       );
       expect(diff.keep.map((e) => e.eventId), ['1']);
       expect(diff.delete.map((e) => e.eventId), ['2', '3']);
       expect(diff.create.map((e) => e.start.hour), [10]);
     });
+    test(
+      'past events are forgotten, not deleted; old entries use signature',
+      () {
+        CalendarEventSpec spec(String k, int day) => CalendarEventSpec(
+          key: k,
+          title: k,
+          start: DateTime(2027, 1, day, 8),
+          end: DateTime(2027, 1, day, 9),
+        );
+        final past = spec('p', 4);
+        final today = spec('t', 6);
+        final future = spec('f', 8);
+        final futureMoved = spec('f', 9);
+        final diff = diffEvents(
+          [
+            WrittenEvent(
+              eventId: '1',
+              signature: past.signature,
+              day: past.dayKey,
+            ),
+            // saved before days were recorded: day comes from the signature
+            WrittenEvent(eventId: '2', signature: spec('q', 3).signature),
+            WrittenEvent(
+              eventId: '3',
+              signature: today.signature,
+              day: today.dayKey,
+            ),
+            WrittenEvent(
+              eventId: '4',
+              signature: future.signature,
+              day: future.dayKey,
+            ),
+          ],
+          [today, futureMoved],
+          '2027-01-06',
+        );
+        expect(diff.keep.map((e) => e.eventId), ['3']);
+        expect(diff.delete.map((e) => e.eventId), ['4']);
+        expect(diff.create.map((e) => e.key), ['f']);
+      },
+    );
     test('written events round trip, garbage parses to empty', () {
       const w = WrittenEvents(
         calendarId: 'c',
@@ -144,6 +202,15 @@ void main() {
       final back = WrittenEvents.parse(w.toJsonString());
       expect(back.calendarId, 'c');
       expect(back.events.single.eventId, '1');
+      expect(back.events.single.day, isNull);
+      final withDay = WrittenEvents.parse(
+        const WrittenEvents(
+          events: [
+            WrittenEvent(eventId: '2', signature: 's', day: '2027-01-06'),
+          ],
+        ).toJsonString(),
+      );
+      expect(withDay.events.single.day, '2027-01-06');
       expect(WrittenEvents.parse('nope').events, isEmpty);
     });
   });
@@ -221,6 +288,40 @@ void main() {
       await chooseCalendar(db, cal, null, wed);
       expect(cal.events, isEmpty);
       expect(await readTrainingKey(db, TrainingKeys.calendarId), isNull);
+    });
+
+    test('a sync a day later keeps past events in the calendar', () async {
+      final cal = FakeCalendar();
+      await chooseCalendar(db, cal, 'c1', wed);
+      final wedEvent = cal.events.entries.firstWhere(
+        (e) => e.value.start == DateTime(2027, 1, 6, 18, 30),
+      );
+      await syncCalendar(db, cal, DateTime(2027, 1, 7, 9));
+      expect(cal.events.containsKey(wedEvent.key), isTrue);
+      final tracked = WrittenEvents.parse(
+        await readTrainingKey(db, TrainingKeys.calendarEvents),
+      );
+      expect(tracked.events.any((e) => e.eventId == wedEvent.key), isFalse);
+    });
+
+    test('sync on open never asks for permission', () async {
+      final cal = FakeCalendar();
+      await writeTrainingKey(db, TrainingKeys.calendarId, 'c1');
+      cal.allow = false;
+      await syncCalendar(db, cal, wed, force: false);
+      expect(cal.requestCalls, 0);
+      expect(cal.events, isEmpty);
+    });
+
+    test('events are tracked as they are created', () async {
+      final cal = _FlakyCalendar();
+      await writeTrainingKey(db, TrainingKeys.calendarId, 'c1');
+      await syncCalendar(db, cal, wed);
+      final tracked = WrittenEvents.parse(
+        await readTrainingKey(db, TrainingKeys.calendarEvents),
+      );
+      expect(tracked.events.map((e) => e.eventId), cal.events.keys);
+      expect(tracked.events, isNotEmpty);
     });
 
     test('once-a-day sync is skipped on the same day', () async {

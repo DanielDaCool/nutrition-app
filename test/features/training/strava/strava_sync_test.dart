@@ -87,7 +87,17 @@ class _Fake {
       );
     }
     if (p == '/api/v3/athlete/activities') {
-      return http.Response(jsonEncode(activities), 200);
+      final perPage =
+          int.tryParse(req.url.queryParameters['per_page'] ?? '') ?? 100;
+      final page = int.tryParse(req.url.queryParameters['page'] ?? '') ?? 1;
+      final from = (page - 1) * perPage;
+      final slice = from >= activities.length
+          ? <Map<String, dynamic>>[]
+          : activities.sublist(
+              from,
+              (from + perPage).clamp(0, activities.length),
+            );
+      return http.Response(jsonEncode(slice), 200);
     }
     if (p.endsWith('/streams')) {
       return http.Response(
@@ -191,6 +201,44 @@ void main() {
     await syncFor(f).sync();
     expect(await db.select(db.trainingActivities).get(), hasLength(1));
     expect(await db.select(db.liftSets).get(), isEmpty);
+  });
+
+  test(
+    'a recent non-Hevy lift is retried, an old one is fetched once',
+    () async {
+      final f = _Fake(activities: [_lift(2)], description: 'felt strong');
+      await syncFor(f).sync();
+      f.paths.clear();
+      await syncFor(f).sync();
+      // within 48 h of now: detail fetched again
+      expect(f.paths.where((p) => p == '/api/v3/activities/2'), hasLength(1));
+
+      final old = _Fake(
+        activities: [
+          {..._lift(3), 'start_date': '2026-12-20T18:00:00Z'},
+        ],
+        description: 'felt strong',
+      );
+      await syncFor(old).sync();
+      old.paths.clear();
+      await syncFor(old).sync();
+      expect(old.paths.where((p) => p == '/api/v3/activities/3'), isEmpty);
+    },
+  );
+
+  test('lists more than one page of activities', () async {
+    final f = _Fake(
+      activities: [
+        for (var i = 1; i <= 130; i++) {..._run(i), 'sport_type': 'Ride'},
+        _run(1000),
+      ],
+    );
+    final r = await syncFor(f).sync();
+    expect(r.newActivities, 1);
+    expect(
+      f.paths.where((p) => p == '/api/v3/athlete/activities'),
+      hasLength(2),
+    );
   });
 
   test('the request budget caps one sync and the next one continues', () async {
