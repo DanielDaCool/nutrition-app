@@ -66,6 +66,32 @@ void main() {
       }
     });
 
+    test('with a 6 km start no run is under 3 km; the week total follows', () {
+      final t = weekTargets(const PlanConfig(startKm: 6));
+      for (final x in t) {
+        expect(x.longRun.distanceKm, greaterThanOrEqualTo(minRunKm));
+        expect(x.run2.distanceKm, greaterThanOrEqualTo(minRunKm));
+      }
+      expect([for (final x in t.take(4)) x.run2.distanceKm], [3, 3, 3, 3]);
+      expect(
+        [for (final x in t.take(4)) x.longRun.distanceKm],
+        [3.5, 4.0, 4.5, 3.5],
+      );
+      // unaffected weeks keep the plain split
+      expect(t[8].longRun.distanceKm, 6.5);
+      expect(t[8].run2.distanceKm, 4.5);
+    });
+
+    test('a start below 6 km keeps the plain split (no minimum)', () {
+      final t = weekTargets(const PlanConfig(startKm: 3));
+      expect(t.first.longRun.distanceKm, 2.0);
+      expect(t.first.run2.distanceKm, 1.0);
+      expect(
+        weekTargets(const PlanConfig(startKm: 5.5)).first.run2.distanceKm,
+        2.0,
+      );
+    });
+
     test(
       'a changed end date keeps numbering; the last week is lighter + easy',
       () {

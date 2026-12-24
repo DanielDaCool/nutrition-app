@@ -19,6 +19,10 @@ const maxWeeklyKm = 25.0;
 /// Used when there is no running data before week 1.
 const defaultStartKm = 10.0;
 
+/// Shortest planned run. Applies only when the start km can hold two runs of
+/// it (startKm >= 2 * minRunKm); smaller starts keep the plain 60/40 split.
+const minRunKm = 3.0;
+
 /// Lighter weeks: 75% of the previous week.
 const lighterWeeks = {4, 8, 12};
 
@@ -134,8 +138,12 @@ List<WeekTarget> weekTargets(PlanConfig c) {
       if (w > 1) base = (base * 1.1).clamp(0, maxWeeklyKm).toDouble();
       km = base;
     }
-    final longKm = roundHalf(km * 0.6);
+    var longKm = roundHalf(km * 0.6);
     var run2Km = roundHalf(km * 0.4);
+    if (c.startKm >= 2 * minRunKm) {
+      if (longKm < minRunKm) longKm = minRunKm;
+      if (run2Km < minRunKm) run2Km = minRunKm;
+    }
     final trial = c.timeTrial && !last && timeTrialWeeks.contains(w);
     final allEasy = last || lighter;
     final RunPlan run2;
