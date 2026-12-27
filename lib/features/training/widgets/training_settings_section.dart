@@ -263,8 +263,7 @@ class PlanSettingsTiles extends ConsumerWidget {
           title: const Text('Start km per week'),
           subtitle: Text(
             settings.startKm == null
-                ? 'Automatic: ${formatKm(startKm ?? defaultStartKm)} '
-                      '(last full week of runs before week 1, else 10 km)'
+                ? 'Default: ${formatKm(startKm ?? defaultStartKm)}'
                 : formatKm(settings.startKm!),
           ),
           onTap: () async {

@@ -93,19 +93,13 @@ final trainingOverridesProvider = StreamProvider<List<DayOverride>>(
   (ref) => watchOverrides(ref.watch(databaseProvider)),
 );
 
-final _autoStartKmProvider = StreamProvider<double?>(
-  (ref) => watchAutoStartKm(ref.watch(databaseProvider)),
-);
-
-/// The plan settings as a [PlanConfig]; start km is the typed value, else the
-/// last full week of Strava running before week 1, else 10.
+/// The plan settings as a [PlanConfig]; start km is the typed value, else 6 km.
 final trainingConfigProvider = Provider<AsyncValue<PlanConfig>>((ref) {
   final s = ref.watch(trainingSettingsProvider);
-  final auto = ref.watch(_autoStartKmProvider);
   if (s.hasError) return AsyncError(s.error!, s.stackTrace!);
   final settings = s.value;
   if (settings == null) return const AsyncLoading();
-  final startKm = settings.startKm ?? auto.value ?? defaultStartKm;
+  final startKm = settings.startKm ?? defaultStartKm;
   return AsyncData(settings.config(startKm));
 });
 
@@ -140,7 +134,7 @@ final recentTrainingActivitiesProvider = StreamProvider<List<TrainingActivity>>(
 final _runTitle = RegExp(r'run|jog', caseSensitive: false);
 
 /// Done status of one day. A run activity (Strava) or a Health Connect
-/// workout titled like a run means the run is done; a lift activity or any
+/// workout titled like a run of at least 90% of the minimum run length means the run is done; a lift activity or any
 /// other Health Connect workout means the lift is done.
 DayDone dayDoneFor(
   String dayKey,
@@ -152,7 +146,8 @@ DayDone dayDoneFor(
   for (final a in activities) {
     if (a.dayKey != dayKey) continue;
     if (a.kind == TrainingActivityKind.run.index) {
-      run = true;
+      final km = a.distanceKm;
+      if (km == null || km >= minRunKm * 0.9) run = true;
     } else {
       lift = true;
     }

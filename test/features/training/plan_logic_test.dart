@@ -5,7 +5,7 @@ List<double> kms(PlanConfig c) => [for (final t in weekTargets(c)) t.km];
 
 WeekPlan plan(
   String weekStart, {
-  PlanConfig config = const PlanConfig(),
+  PlanConfig config = const PlanConfig(startKm: 10),
   RegularWeek week = defaultRegularWeek,
   List<DayOverride> overrides = const [],
 }) => buildWeekPlan(
@@ -30,7 +30,7 @@ void main() {
     test(
       '+10% a week, lighter 4/8/12, continues from the pre-lighter value',
       () {
-        final k = kms(const PlanConfig());
+        final k = kms(const PlanConfig(startKm: 10));
         expect(k[0], closeTo(10, 1e-9));
         expect(k[1], closeTo(11, 1e-9));
         expect(k[2], closeTo(12.1, 1e-9));
@@ -47,7 +47,7 @@ void main() {
       expect(k.take(14).where((x) => x > 25), isEmpty);
       expect(k[1], 25);
       expect(k.last, closeTo(15, 1e-9));
-      final targets = weekTargets(const PlanConfig());
+      final targets = weekTargets(const PlanConfig(startKm: 10));
       expect(targets.last.last, isTrue);
       expect(targets.last.km, closeTo(25 * 0.6, 1e-9));
     });
@@ -57,10 +57,10 @@ void main() {
     });
 
     test('split is 60/40 rounded to 0.5 km', () {
-      final t = weekTargets(const PlanConfig())[4]; // 13.31 km
+      final t = weekTargets(const PlanConfig(startKm: 10))[4]; // 13.31 km
       expect(t.longRun.distanceKm, 8.0);
       expect(t.run2.distanceKm, 5.5);
-      for (final x in weekTargets(const PlanConfig())) {
+      for (final x in weekTargets(const PlanConfig(startKm: 10))) {
         expect((x.longRun.distanceKm * 2) % 1, 0);
         expect((x.run2.distanceKm * 2) % 1, 0);
       }
@@ -114,7 +114,7 @@ void main() {
 
   group('run types', () {
     test('easy only: strides on run 2 from week 2, never faster', () {
-      final t = weekTargets(const PlanConfig());
+      final t = weekTargets(const PlanConfig(startKm: 10));
       expect(t[0].run2.type, RunType.easy);
       expect(t[1].run2.type, RunType.strides);
       expect(t[1].run2.strides, inInclusiveRange(4, 6));
@@ -160,7 +160,7 @@ void main() {
     );
 
     test('time trial in weeks 3, 8, 13 when on; off turns it off', () {
-      final on = weekTargets(const PlanConfig());
+      final on = weekTargets(const PlanConfig(startKm: 10));
       for (final w in [3, 8, 13]) {
         expect(on[w - 1].run2.type, RunType.timeTrial);
         expect(on[w - 1].run2.distanceKm, 3);

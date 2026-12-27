@@ -8,7 +8,7 @@ import 'plan_repository.dart';
 
 /// All planned sessions from the week of [fromDayKey] for [weeks] weeks,
 /// with one-week changes applied, in date order. Start km is the typed value,
-/// else the last full week of Strava runs before week 1, else 10.
+/// else 6 km.
 Future<List<PlannedSession>> loadPlannedSessions(
   AppDatabase db, {
   required String fromDayKey,
@@ -16,8 +16,7 @@ Future<List<PlannedSession>> loadPlannedSessions(
 }) async {
   final settings = await readTrainingSettings(db);
   final overrides = await readOverrides(db);
-  final auto = await watchAutoStartKm(db).first;
-  final config = settings.config(settings.startKm ?? auto ?? defaultStartKm);
+  final config = settings.config(settings.startKm ?? defaultStartKm);
   final first = weekStartOf(fromDayKey);
   final out = <PlannedSession>[];
   for (var w = 0; w < weeks; w++) {
