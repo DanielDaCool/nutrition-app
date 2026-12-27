@@ -147,15 +147,6 @@ void main() {
     expect(o.containsKey('2027-01-08'), isTrue);
   });
 
-  test('auto start km: last full week before week 1, else 10', () async {
-    expect(await watchAutoStartKm(db).first, isNull);
-    await addActivity(db, 1, '2026-12-21', TrainingActivityKind.run, km: 6);
-    await addActivity(db, 2, '2026-12-26', TrainingActivityKind.run, km: 4.5);
-    await addActivity(db, 3, '2026-12-27', TrainingActivityKind.run, km: 20);
-    await addActivity(db, 4, '2026-12-23', TrainingActivityKind.lift);
-    expect(await watchAutoStartKm(db).first, 10.5);
-  });
-
   test(
     'actions run the changed hooks and a failing hook is harmless',
     () async {

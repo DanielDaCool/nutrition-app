@@ -52,6 +52,7 @@ void main() {
     tester,
   ) async {
     tall(tester);
+    await saveStartKm(db, 10);
     await db
         .into(db.trainingActivities)
         .insert(
@@ -366,7 +367,7 @@ void main() {
       tall(tester);
       await tester.pumpWidget(settingsApp());
       await settle(tester);
-      expect(find.textContaining('Automatic: 10 km'), findsOneWidget);
+      expect(find.textContaining('Default: 6 km'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('planStyleDropdown')));
       await tester.pump();

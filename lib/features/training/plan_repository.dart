@@ -106,29 +106,13 @@ Future<void> saveEndDate(AppDatabase db, String dayKey) =>
 Future<void> saveTimeTrial(AppDatabase db, bool on) =>
     writeTrainingKey(db, TrainingKeys.timeTrial, on ? '1' : '0');
 
-/// Null clears the typed value (back to the automatic start km).
+/// Null clears the typed value (back to the default start km).
 Future<void> saveStartKm(AppDatabase db, double? km) => km == null
     ? deleteTrainingKey(db, TrainingKeys.startKm)
     : writeTrainingKey(db, TrainingKeys.startKm, km.toString());
 
 Future<void> saveNotifyTime(AppDatabase db, String hhmm) =>
     writeTrainingKey(db, TrainingKeys.notifyTime, hhmm);
-
-/// Run km logged in the last full week before week 1, or null when none.
-Stream<double?> watchAutoStartKm(AppDatabase db) {
-  final from = addDays(planStartDayKey, -7);
-  final to = addDays(planStartDayKey, -1);
-  return (db.select(db.trainingActivities)..where(
-        (t) =>
-            t.kind.equals(TrainingActivityKind.run.index) &
-            t.dayKey.isBetweenValues(from, to),
-      ))
-      .watch()
-      .map((rows) {
-        final km = rows.fold<double>(0, (a, r) => a + (r.distanceKm ?? 0));
-        return km > 0 ? km : null;
-      });
-}
 
 DayOverride _toOverride(TrainingOverride r) => DayOverride(
   r.dayKey,

@@ -17,7 +17,7 @@ const defaultPlanEndDayKey = '2027-04-10';
 const maxWeeklyKm = 25.0;
 
 /// Used when there is no running data before week 1.
-const defaultStartKm = 10.0;
+const defaultStartKm = 6.0;
 
 /// Shortest planned run. Applies only when the start km can hold two runs of
 /// it (startKm >= 2 * minRunKm); smaller starts keep the plain 60/40 split.
