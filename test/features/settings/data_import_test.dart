@@ -343,6 +343,77 @@ void main() {
     expect(await target.select(target.weighIns).get(), hasLength(1));
   });
 
+  group('checksum rules', () {
+    Future<Map<String, dynamic>> v3Data() async {
+      await seedEverything(source);
+      final data = jsonDecode(await exportText(source)) as Map<String, dynamic>;
+      data['schemaVersion'] = 3;
+      for (final t in [
+        'training_activities',
+        'lift_sets',
+        'training_overrides',
+      ]) {
+        (data['tables'] as Map).remove(t);
+      }
+      return data;
+    }
+
+    Matcher damaged() => throwsA(
+      isA<ImportException>().having(
+        (e) => e.message,
+        'message',
+        contains('damaged'),
+      ),
+    );
+
+    test('an unsigned v3 export imports', () async {
+      final data = await v3Data()
+        ..remove('checksum');
+      await restoreExport(
+        target,
+        parseExport(
+          jsonEncode(data),
+          currentSchemaVersion: target.schemaVersion,
+        ),
+      );
+      expect(await target.select(target.weighIns).get(), hasLength(1));
+    });
+
+    test('a v3 export with a wrong checksum is rejected', () async {
+      final data = await v3Data()
+        ..['checksum'] = '999999';
+      expect(
+        () => parseExport(
+          jsonEncode(data),
+          currentSchemaVersion: target.schemaVersion,
+        ),
+        damaged(),
+      );
+    });
+
+    test('an unsigned v4 export is rejected', () async {
+      final data = jsonDecode(await exportText(source)) as Map<String, dynamic>
+        ..['schemaVersion'] = 4
+        ..remove('checksum');
+      expect(
+        () => parseExport(
+          jsonEncode(data),
+          currentSchemaVersion: target.schemaVersion,
+        ),
+        damaged(),
+      );
+    });
+
+    test('a signed v3 export still imports', () async {
+      final data = await v3Data();
+      await restoreExport(
+        target,
+        parseExport(resign(data), currentSchemaVersion: target.schemaVersion),
+      );
+      expect(await target.select(target.weighIns).get(), hasLength(1));
+    });
+  });
+
   test('a v2 backup gets goalDirection and no training tables', () async {
     await seedEverything(source);
     final data = jsonDecode(await exportText(source)) as Map<String, dynamic>;
