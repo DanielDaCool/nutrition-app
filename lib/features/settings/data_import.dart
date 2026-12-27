@@ -66,6 +66,9 @@ _rowReaders = {
 /// Tables the importer knows how to restore (for tests).
 Iterable<String> get importableTables => _rowReaders.keys;
 
+/// First schema version whose exports are always written with a checksum.
+const _firstChecksummedSchemaVersion = 4;
+
 /// Parses and validates an export file's text for a database at
 /// [currentSchemaVersion]. Throws [ImportException] with a user-facing
 /// message if the file isn't a usable export.
@@ -108,16 +111,22 @@ ParsedExport parseExport(String text, {required int currentSchemaVersion}) {
   // checksum field itself, and compare with what the file says. A
   // tampered or truncated file fails here, before anything is deleted.
   final storedChecksum = decoded[exportChecksumKey];
-  if (storedChecksum is! int && storedChecksum is! String) {
-    throw const ImportException("That backup file is damaged.");
-  }
-  final withoutChecksum = <String, dynamic>{}
-    ..addAll(decoded)
-    ..remove(exportChecksumKey);
-  final expected = exportChecksumOf(withoutChecksum);
-  final actual = int.tryParse(storedChecksum.toString());
-  if (actual == null || actual != expected) {
-    throw const ImportException("That backup file is damaged.");
+  // Exports before checksums existed (v0.3.0, schema 3) carry none, so an
+  // absent checksum is accepted for them. A present one is always verified.
+  final unsignedLegacy =
+      storedChecksum == null && version < _firstChecksummedSchemaVersion;
+  if (!unsignedLegacy) {
+    if (storedChecksum is! int && storedChecksum is! String) {
+      throw const ImportException("That backup file is damaged.");
+    }
+    final withoutChecksum = <String, dynamic>{}
+      ..addAll(decoded)
+      ..remove(exportChecksumKey);
+    final expected = exportChecksumOf(withoutChecksum);
+    final actual = int.tryParse(storedChecksum.toString());
+    if (actual == null || actual != expected) {
+      throw const ImportException("That backup file is damaged.");
+    }
   }
 
   // Read every row now so a bad file fails here, before anything is deleted.
