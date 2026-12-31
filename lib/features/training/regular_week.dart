@@ -22,14 +22,14 @@ String weekdayShort(int weekday) => _dayNames[weekday]!;
 
 enum WeekItemKind { rest, longRun, run2, lift }
 
-/// One thing planned on a day, with an optional "HH:mm" time.
+/// One thing planned on a day. Lifts have an optional "HH:mm" time; runs
+/// never do (a stored time on a run is ignored).
 class WeekItem {
   const WeekItem(this.kind, {this.liftName, this.time});
 
   const WeekItem.rest() : this(WeekItemKind.rest);
-  const WeekItem.longRun({String? time})
-    : this(WeekItemKind.longRun, time: time);
-  const WeekItem.run2({String? time}) : this(WeekItemKind.run2, time: time);
+  const WeekItem.longRun() : this(WeekItemKind.longRun);
+  const WeekItem.run2() : this(WeekItemKind.run2);
   const WeekItem.lift(String name, {String? time})
     : this(WeekItemKind.lift, liftName: name, time: time);
 
@@ -45,7 +45,7 @@ class WeekItem {
   String get label => switch (kind) {
     WeekItemKind.rest => 'Rest',
     WeekItemKind.longRun => 'Long run',
-    WeekItemKind.run2 => 'Run 2',
+    WeekItemKind.run2 => 'Short run',
     WeekItemKind.lift => liftName ?? 'Lift',
   };
 
@@ -63,19 +63,20 @@ class WeekItem {
       WeekItemKind.lift => 'lift',
     },
     if (liftName != null) 'n': liftName,
-    if (time != null) 't': time,
+    if (time != null && !isRun) 't': time,
   };
 
   static WeekItem? fromJson(Object? j) {
     if (j is! Map) return null;
+    // Runs have no time: an old saved 't' on a run is dropped.
     final time = j['t'] is String ? j['t'] as String : null;
     switch (j['k']) {
       case 'rest':
         return const WeekItem.rest();
       case 'long':
-        return WeekItem.longRun(time: time);
+        return const WeekItem.longRun();
       case 'run2':
-        return WeekItem.run2(time: time);
+        return const WeekItem.run2();
       case 'lift':
         final n = j['n'];
         if (n is! String || n.isEmpty) return null;
@@ -160,15 +161,15 @@ class RegularWeek {
 
 const defaultLiftNames = ['Legs', 'Shoulders + arms', 'Chest + back'];
 
-/// Sun Legs, Mon Shoulders + arms, Tue Chest + back, Wed Long run 18:30,
-/// Thu Shoulders + arms, Fri Run 2 17:30, Sat Chest + back.
+/// Sun Legs, Mon Shoulders + arms, Tue Chest + back, Wed Long run,
+/// Thu Shoulders + arms, Fri Short run, Sat Chest + back.
 const defaultRegularWeek = RegularWeek({
   7: [WeekItem.lift('Legs')],
   1: [WeekItem.lift('Shoulders + arms')],
   2: [WeekItem.lift('Chest + back')],
-  3: [WeekItem.longRun(time: '18:30')],
+  3: [WeekItem.longRun()],
   4: [WeekItem.lift('Shoulders + arms')],
-  5: [WeekItem.run2(time: '17:30')],
+  5: [WeekItem.run2()],
   6: [WeekItem.lift('Chest + back')],
 });
 
@@ -306,7 +307,7 @@ List<PlanWarning> weekWarnings(List<List<WeekItem>> days, {bool wrap = true}) {
       out.add(
         PlanWarning(
           PlanWarningKind.consecutiveRuns,
-          'Long run and run 2 are on consecutive days '
+          'Long run and short run are on consecutive days '
           '(${name(i)}, ${name((i + 1) % 7)}).',
         ),
       );

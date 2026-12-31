@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/app_features.dart';
+import '../pace_logic.dart';
 import '../plan_logic.dart';
 import '../plan_providers.dart';
 
@@ -27,6 +28,7 @@ class TodayWorkoutCard extends ConsumerWidget {
         if (d.dayKey == dayKey) ...d.sessions,
     ];
     if (sessions.isEmpty) return const SizedBox.shrink();
+    final pace = ref.watch(easyPaceProvider);
     final theme = Theme.of(context);
     return Card(
       key: const Key('todayWorkoutCard'),
@@ -52,7 +54,7 @@ class TodayWorkoutCard extends ConsumerWidget {
                       color: view.isDone(s) ? Colors.green : null,
                     ),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(_line(s))),
+                    Expanded(child: Text(_line(s, pace))),
                   ],
                 ),
               ),
@@ -63,10 +65,14 @@ class TodayWorkoutCard extends ConsumerWidget {
   }
 }
 
-String _line(PlannedSession s) {
+String _line(PlannedSession s, EasyPace pace) {
   final b = StringBuffer(s.heading);
   if (s.item.time != null) b.write(' at ${s.item.time}');
-  final r = s.run;
-  if (r != null && r.type != RunType.easy) b.write('\n${r.description}');
+  final paceLine = paceLineFor(s, pace);
+  if (paceLine != null) {
+    b.write('\n$paceLine');
+  } else if (s.run != null) {
+    b.write('\n${s.run!.description}');
+  }
   return b.toString();
 }

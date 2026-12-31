@@ -15,6 +15,7 @@ import '../../domain/models.dart';
 import '../activity/activity_providers.dart';
 import 'calendar_channel_gateway.dart';
 import 'calendar_sync.dart';
+import 'pace_logic.dart';
 import 'plan_logic.dart';
 import 'plan_repository.dart';
 import 'training_kinds.dart';
@@ -133,9 +134,18 @@ final recentTrainingActivitiesProvider = StreamProvider<List<TrainingActivity>>(
 
 final _runTitle = RegExp(r'run|jog', caseSensitive: false);
 
-/// Done status of one day. A run activity (Strava) or a Health Connect
-/// workout titled like a run of at least 90% of the minimum run length means the run is done; a lift activity or any
-/// other Health Connect workout means the lift is done.
+/// Shortest Health Connect run that counts as the planned run. These workouts
+/// have no distance stored, so the duration stands in for it.
+const minHealthConnectRun = Duration(minutes: 18);
+
+/// Done status of one day.
+///
+/// - A run activity (Strava) of at least 90% of the minimum run length means
+///   the run is done (no distance counts too).
+/// - A Health Connect workout titled like a run counts as the run only if it
+///   lasted at least [minHealthConnectRun].
+/// - A lift activity or any other Health Connect workout means the lift is
+///   done.
 DayDone dayDoneFor(
   String dayKey,
   List<TrainingActivity> activities,
@@ -154,13 +164,33 @@ DayDone dayDoneFor(
   }
   for (final w in workouts) {
     if (_runTitle.hasMatch(w.title)) {
-      run = true;
+      if (w.end.difference(w.start) >= minHealthConnectRun) run = true;
     } else {
       lift = true;
     }
   }
   return DayDone(run: run, lift: lift);
 }
+
+/// How far back past runs count for the suggested pace.
+const paceLookbackDays = 56;
+
+/// The suggested easy pace from the last [paceLookbackDays] days of runs.
+final easyPaceProvider = Provider<EasyPace>((ref) {
+  final today = dayKeyOf(ref.watch(clockProvider)());
+  final acts = ref.watch(
+    trainingActivitiesRangeProvider((addDays(today, -paceLookbackDays), today)),
+  );
+  return suggestEasyPace([
+    for (final a in acts.value ?? const <TrainingActivity>[])
+      if (a.kind == TrainingActivityKind.run.index && a.distanceKm != null)
+        RunSample(
+          distanceKm: a.distanceKm!,
+          movingSeconds: a.movingSeconds,
+          avgHeartRate: a.avgHeartRate,
+        ),
+  ]);
+});
 
 class UpcomingSession {
   const UpcomingSession(this.session);

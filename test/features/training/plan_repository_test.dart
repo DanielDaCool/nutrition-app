@@ -89,7 +89,7 @@ void main() {
   test('saving the regular week applies from today, past stays', () async {
     const mine = RegularWeek({
       7: [WeekItem.lift('Push')],
-      3: [WeekItem.longRun(time: '07:00')],
+      3: [WeekItem.longRun()],
     });
     await writeRegularWeek(
       db,

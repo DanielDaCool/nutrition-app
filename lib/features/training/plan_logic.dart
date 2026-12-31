@@ -40,6 +40,9 @@ enum PlanStyle {
   final String label;
 }
 
+/// Description of a plain easy run.
+const easyRunDescription = 'Zone 2 (easy, you can talk)';
+
 enum RunType { easy, strides, intervals, tempo, timeTrial }
 
 /// What one planned run is.
@@ -57,7 +60,7 @@ class RunPlan {
   /// Short text for the session, e.g. "Easy, zone 2".
   final String description;
 
-  /// Number of strides after an easy run.
+  /// Unused: strides are no longer planned.
   final int? strides;
 }
 
@@ -109,7 +112,7 @@ class WeekTarget {
   final double km;
   final RunPlan longRun;
 
-  /// What Friday's run 2 is: easy (+ strides), faster or the time trial.
+  /// What Friday's short run is: easy, faster or the time trial.
   final RunPlan run2;
   final bool lighter;
   final bool last;
@@ -173,19 +176,11 @@ List<WeekTarget> weekTargets(PlanConfig c) {
               'cool-down',
         );
       }
-    } else if (w >= 2) {
-      final strides = 4 + ((w - 2) ~/ 4).clamp(0, 2);
-      run2 = RunPlan(
-        type: RunType.strides,
-        distanceKm: run2Km,
-        description: 'Easy, zone 2, plus $strides strides (20 s fast)',
-        strides: strides,
-      );
     } else {
       run2 = RunPlan(
         type: RunType.easy,
         distanceKm: run2Km,
-        description: 'Easy, zone 2',
+        description: easyRunDescription,
       );
     }
     out.add(
@@ -195,7 +190,7 @@ List<WeekTarget> weekTargets(PlanConfig c) {
         longRun: RunPlan(
           type: RunType.easy,
           distanceKm: longKm,
-          description: 'Easy, zone 2',
+          description: easyRunDescription,
         ),
         run2: run2,
         lighter: lighter,
@@ -240,7 +235,7 @@ class PlannedSession {
 
   String get title => item.label;
 
-  /// "Long run 8 km", or the lift name.
+  /// "Long run 3.5 km zone 2", "Tempo 5 km", or the lift name.
   String get heading {
     final r = run;
     if (r == null) return item.label;
@@ -250,7 +245,8 @@ class PlannedSession {
       RunType.tempo => 'Tempo',
       _ => item.label,
     };
-    return '$name ${formatKm(r.distanceKm)}';
+    final easy = r.type == RunType.easy || r.type == RunType.strides;
+    return '$name ${formatKm(r.distanceKm)}${easy ? ' zone 2' : ''}';
   }
 
   String get id => '$plannedDayKey|${item.label}|${item.time ?? ''}';

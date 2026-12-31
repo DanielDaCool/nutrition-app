@@ -1,5 +1,5 @@
 // Edit the regular week: one row per day, a dropdown for what is planned,
-// a time for run days (optional for lifts), and the list of lift names.
+// an optional time for lifts (runs have none), and the list of lift names.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,9 +61,9 @@ class _EditWeekScreenState extends ConsumerState<EditWeekScreen> {
     final time = old?.time;
     switch (id) {
       case 'long':
-        return WeekItem.longRun(time: time ?? '18:30');
+        return const WeekItem.longRun();
       case 'run2':
-        return WeekItem.run2(time: time ?? '17:30');
+        return const WeekItem.run2();
       case 'rest':
         return const WeekItem.rest();
       default:
@@ -83,9 +83,7 @@ class _EditWeekScreenState extends ConsumerState<EditWeekScreen> {
 
   Future<void> _pickTime(int day, int index) async {
     final item = _days[day]![index];
-    final parts =
-        (item.time ?? (item.kind == WeekItemKind.run2 ? '17:30' : '18:30'))
-            .split(':');
+    final parts = (item.time ?? '18:30').split(':');
     final picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(
@@ -195,11 +193,11 @@ class _EditWeekScreenState extends ConsumerState<EditWeekScreen> {
     }
   }
 
-  /// Message when Long run or Run 2 sits on more than one day, else null.
+  /// Message when Long run or Short run sits on more than one day, else null.
   String? get _duplicateError {
     for (final (kind, name) in [
       (WeekItemKind.longRun, 'Long run'),
-      (WeekItemKind.run2, 'Run 2'),
+      (WeekItemKind.run2, 'Short run'),
     ]) {
       final days = [
         for (final d in weekdaysSunFirst)
@@ -319,7 +317,7 @@ class _EditWeekScreenState extends ConsumerState<EditWeekScreen> {
     final options = <DropdownMenuItem<String>>[
       const DropdownMenuItem(value: 'rest', child: Text('Rest')),
       const DropdownMenuItem(value: 'long', child: Text('Long run')),
-      const DropdownMenuItem(value: 'run2', child: Text('Run 2')),
+      const DropdownMenuItem(value: 'run2', child: Text('Short run')),
       for (final l in _lifts)
         DropdownMenuItem(value: 'lift:$l', child: Text(l)),
     ];
@@ -357,7 +355,7 @@ class _EditWeekScreenState extends ConsumerState<EditWeekScreen> {
                           },
                         ),
                       ),
-                      if (!isRest)
+                      if (!isRest && items[i].isLift)
                         TextButton(
                           key: Key('time-$day-$i'),
                           onPressed: () => _pickTime(day, i),

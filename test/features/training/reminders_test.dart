@@ -75,9 +75,22 @@ class _FlakyCalendar extends FakeCalendar {
   }
 }
 
+/// Runs have no time, so calendar events come from timed lifts.
+Future<void> _timedWeek(AppDatabase db) => writeRegularWeek(
+  db,
+  today: '2000-01-01',
+  week: const RegularWeek({
+    3: [WeekItem.longRun(), WeekItem.lift('Legs', time: '18:30')],
+    5: [WeekItem.lift('Chest', time: '17:30')],
+  }),
+  lifts: ['Legs', 'Chest'],
+);
+
 void main() {
   group('shouldNotifyNow', () {
-    final runs = [session('2027-01-06', const WeekItem.longRun(time: '18:30'))];
+    final runs = [
+      session('2027-01-06', const WeekItem.lift('Legs', time: '18:30')),
+    ];
     bool call(
       DateTime now, {
       String? last,
@@ -111,8 +124,20 @@ void main() {
       expect(call(DateTime(2027, 1, 6, 7, 30), at: '07:45'), isFalse);
       expect(call(DateTime(2027, 1, 6, 7, 45), at: '07:45'), isTrue);
     });
-    test('body lists the sessions with times', () {
-      expect(notificationBody(runs), 'Long run 8 km at 18:30');
+    test('body lists the sessions, times only where there is one', () {
+      expect(notificationBody(runs), 'Legs at 18:30');
+      expect(
+        notificationBody([session('2027-01-06', const WeekItem.longRun())]),
+        'Long run 8 km zone 2',
+      );
+    });
+    test('a run has no calendar event', () {
+      expect(
+        buildEventSpecs([
+          session('2027-01-06', const WeekItem.longRun()),
+        ], DateTime(2027, 1, 6, 9)),
+        isEmpty,
+      );
     });
   });
 
@@ -120,7 +145,7 @@ void main() {
     final now = DateTime(2027, 1, 6, 9);
     test('builds one hour events, skips lifts without a time', () {
       final specs = buildEventSpecs([
-        session('2027-01-06', const WeekItem.longRun(time: '18:30')),
+        session('2027-01-06', const WeekItem.lift('Legs', time: '18:30')),
         session('2027-01-06', const WeekItem.lift('Legs')),
         session('2027-01-07', const WeekItem.lift('Chest', time: '07:00')),
       ], now);
@@ -131,9 +156,9 @@ void main() {
     });
     test('leaves out the past and beyond 8 weeks', () {
       final specs = buildEventSpecs([
-        session('2027-01-05', const WeekItem.longRun(time: '18:30')),
-        session('2027-03-02', const WeekItem.longRun(time: '18:30')),
-        session('2027-03-03', const WeekItem.longRun(time: '18:30')),
+        session('2027-01-05', const WeekItem.lift('Legs', time: '18:30')),
+        session('2027-03-02', const WeekItem.lift('Legs', time: '18:30')),
+        session('2027-03-03', const WeekItem.lift('Legs', time: '18:30')),
       ], now);
       expect(specs.map((s) => s.start.day), [2]);
     });
@@ -226,7 +251,7 @@ void main() {
     late AppDatabase db;
     setUp(() => db = openTestDatabase());
     tearDown(() => db.close());
-    final wed = DateTime(2027, 1, 6, 9); // long run 18:30
+    final wed = DateTime(2027, 1, 6, 9); // long run day
 
     test('notification posts once, only when switched on', () async {
       final n = FakeNotifier();
@@ -292,13 +317,14 @@ void main() {
 
     test('calendar writes events, rewrites after a change, clears', () async {
       final cal = FakeCalendar();
+      await _timedWeek(db);
       await syncCalendar(db, cal, wed); // no calendar chosen
       expect(cal.events, isEmpty);
 
       await chooseCalendar(db, cal, 'c1', wed);
       expect(cal.events, isNotEmpty);
       final before = cal.events.length;
-      // Wed long run, Fri run 2 at 17:30 are the only timed items.
+      // Only the timed lifts get events.
       expect(
         cal.events.values.every((e) => e.end.difference(e.start).inHours == 1),
         isTrue,
@@ -319,6 +345,7 @@ void main() {
 
     test('a sync a day later keeps past events in the calendar', () async {
       final cal = FakeCalendar();
+      await _timedWeek(db);
       await chooseCalendar(db, cal, 'c1', wed);
       final wedEvent = cal.events.entries.firstWhere(
         (e) => e.value.start == DateTime(2027, 1, 6, 18, 30),
@@ -333,6 +360,7 @@ void main() {
 
     test('sync on open never asks for permission', () async {
       final cal = FakeCalendar();
+      await _timedWeek(db);
       await writeTrainingKey(db, TrainingKeys.calendarId, 'c1');
       cal.allow = false;
       await syncCalendar(db, cal, wed, force: false);
@@ -342,6 +370,7 @@ void main() {
 
     test('events are tracked as they are created', () async {
       final cal = _FlakyCalendar();
+      await _timedWeek(db);
       await writeTrainingKey(db, TrainingKeys.calendarId, 'c1');
       await syncCalendar(db, cal, wed);
       final tracked = WrittenEvents.parse(
@@ -353,6 +382,7 @@ void main() {
 
     test('a failed delete stays tracked and is retried', () async {
       final cal = FakeCalendar();
+      await _timedWeek(db);
       await chooseCalendar(db, cal, 'c1', wed);
       final wedId = cal.events.entries
           .firstWhere((e) => e.value.start == DateTime(2027, 1, 6, 18, 30))
@@ -378,6 +408,7 @@ void main() {
 
     test('a failed delete from an old calendar is retried there', () async {
       final cal = FakeCalendar();
+      await _timedWeek(db);
       await chooseCalendar(db, cal, 'c1', wed);
       final oldIds = cal.events.keys.toSet();
       expect(oldIds, isNotEmpty);
@@ -407,6 +438,7 @@ void main() {
 
     test('clearing the calendar keeps failed deletes for a retry', () async {
       final cal = FakeCalendar();
+      await _timedWeek(db);
       await chooseCalendar(db, cal, 'c1', wed);
       final ids = cal.events.keys.toSet();
 
@@ -427,6 +459,7 @@ void main() {
 
     test('once-a-day sync is skipped on the same day', () async {
       final cal = FakeCalendar();
+      await _timedWeek(db);
       await chooseCalendar(db, cal, 'c1', wed);
       final n = cal.nextId;
       await syncCalendar(db, cal, wed, force: false);

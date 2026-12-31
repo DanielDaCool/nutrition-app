@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../core/day_key.dart';
 import '../../data/db/database.dart';
 import 'edit_week_screen.dart';
+import 'pace_logic.dart';
 import 'plan_logic.dart';
 import 'plan_providers.dart';
 import 'training_kinds.dart';
@@ -15,11 +16,16 @@ import 'training_kinds.dart';
 String _dayLabel(String dayKey) =>
     DateFormat('EEE d MMM').format(startOfDay(dayKey));
 
-String _sessionLine(PlannedSession s) {
+String _sessionLine(PlannedSession s, EasyPace pace) {
   final r = s.run;
   final b = StringBuffer(s.heading);
   if (s.item.time != null) b.write(' ${s.item.time}');
-  if (r != null && r.type != RunType.easy) b.write('\n${r.description}');
+  final paceLine = paceLineFor(s, pace);
+  if (paceLine != null) {
+    b.write('\n$paceLine');
+  } else if (r != null) {
+    b.write('\n${r.description}');
+  }
   return b.toString();
 }
 
@@ -146,6 +152,7 @@ class _WeekCard extends ConsumerWidget {
                 day: day,
                 isToday: day.dayKey == view.today,
                 view: view,
+                pace: ref.watch(easyPaceProvider),
                 onTap: (s) => _sessionActions(context, ref, view, s),
                 onUndo: (s) =>
                     ref.read(trainingPlanActionsProvider).undo(s.plannedDayKey),
@@ -171,6 +178,7 @@ class _DayRow extends StatelessWidget {
     required this.day,
     required this.isToday,
     required this.view,
+    required this.pace,
     required this.onTap,
     required this.onUndo,
   });
@@ -178,6 +186,7 @@ class _DayRow extends StatelessWidget {
   final DayPlan day;
   final bool isToday;
   final TrainingView view;
+  final EasyPace pace;
   final void Function(PlannedSession) onTap;
   final void Function(PlannedSession) onUndo;
 
@@ -226,7 +235,7 @@ class _DayRow extends StatelessWidget {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _sessionLine(s) +
+                              _sessionLine(s, pace) +
                                   (s.moved
                                       ? '\nmoved from '
                                             '${_dayLabel(s.plannedDayKey)}'
@@ -347,12 +356,13 @@ Future<void> _sessionActions(
   }
 }
 
-class _UpcomingCard extends StatelessWidget {
+class _UpcomingCard extends ConsumerWidget {
   const _UpcomingCard({required this.view});
   final TrainingView view;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pace = ref.watch(easyPaceProvider);
     final next = view.upcoming.take(3).toList();
     return Card(
       child: Padding(
@@ -372,7 +382,8 @@ class _UpcomingCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Text(
                   '${_dayLabel(s.dayKey)}: ${s.heading}'
-                  '${s.item.time == null ? '' : ' at ${s.item.time}'}',
+                  '${s.item.time == null ? '' : ' at ${s.item.time}'}'
+                  '${paceLineFor(s, pace) == null ? '' : '\n${paceLineFor(s, pace)}'}',
                 ),
               ),
           ],
