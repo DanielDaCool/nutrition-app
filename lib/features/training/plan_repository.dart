@@ -190,3 +190,42 @@ Future<void> swapDays(AppDatabase db, String a, String b, DateTime now) =>
       await _put(db, a, OverrideKind.swap, b, now);
       await _put(db, b, OverrideKind.swap, a, now);
     });
+
+/// Prefix of the keys that hold a session's hand-set checkbox.
+const sessionDonePrefix = 'training.done.';
+
+Map<String, bool> _parseOverrides(Iterable<KeyValue> rows) => {
+  for (final r in rows)
+    if (r.key.startsWith(sessionDonePrefix) &&
+        (r.value == '1' || r.value == '0'))
+      r.key.substring(sessionDonePrefix.length): r.value == '1',
+};
+
+/// Sessions checked ('1') or unchecked ('0') by hand, by [PlannedSession.id].
+/// Keys of sessions that no longer exist are simply never looked up.
+Future<Map<String, bool>> readSessionOverrides(AppDatabase db) async =>
+    _parseOverrides(
+      await (db.select(
+        db.keyValues,
+      )..where((t) => t.key.like('$sessionDonePrefix%'))).get(),
+    );
+
+Stream<Map<String, bool>> watchSessionOverrides(AppDatabase db) =>
+    (db.select(db.keyValues)..where((t) => t.key.like('$sessionDonePrefix%')))
+        .watch()
+        .map(_parseOverrides);
+
+/// A tap on a session's checkbox: the hand-set value becomes the opposite of
+/// what is shown now ([effective]); if that is what the workouts say anyway
+/// ([auto]), the key is removed so the box follows the workouts again.
+Future<void> toggleSessionDone(
+  AppDatabase db,
+  String sessionId, {
+  required bool effective,
+  required bool auto,
+}) {
+  final key = '$sessionDonePrefix$sessionId';
+  final next = !effective;
+  if (next == auto) return deleteTrainingKey(db, key);
+  return writeTrainingKey(db, key, next ? '1' : '0');
+}

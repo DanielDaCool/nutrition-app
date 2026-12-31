@@ -6,6 +6,7 @@ import 'package:nutrition_app/features/training/calendar_logic.dart';
 import 'package:nutrition_app/features/training/calendar_sync.dart';
 import 'package:nutrition_app/features/training/notify_logic.dart';
 import 'package:nutrition_app/features/training/plan_logic.dart';
+import 'package:nutrition_app/features/training/plan_loader.dart';
 import 'package:nutrition_app/features/training/plan_repository.dart';
 import 'package:nutrition_app/features/training/training_kinds.dart';
 import 'package:nutrition_app/features/training/training_notifications.dart';
@@ -303,6 +304,46 @@ void main() {
           );
       expect(await runNotifyCheck(db, wed, n), isFalse);
       expect(n.shown, isEmpty);
+    });
+
+    test('a session checked by hand silences the notification', () async {
+      final n = FakeNotifier();
+      await writeTrainingKey(db, TrainingKeys.notifyEnabled, '1');
+      final sessions = await loadPlannedSessions(
+        db,
+        fromDayKey: '2027-01-06',
+        weeks: 1,
+      );
+      final today = sessions.where((s) => s.dayKey == '2027-01-06').toList();
+      await writeTrainingKey(db, '$sessionDonePrefix${today.single.id}', '1');
+      expect(await runNotifyCheck(db, wed, n), isFalse);
+      expect(n.shown, isEmpty);
+    });
+
+    test('a hand-unchecked session still gets the notification', () async {
+      final n = FakeNotifier();
+      await writeTrainingKey(db, TrainingKeys.notifyEnabled, '1');
+      await db
+          .into(db.trainingActivities)
+          .insert(
+            TrainingActivitiesCompanion.insert(
+              id: const Value(1),
+              dayKey: '2027-01-06',
+              startTime: DateTime(2027, 1, 6, 7),
+              kind: 0,
+              name: 'Morning run',
+              movingSeconds: 3000,
+              syncedAt: wed,
+            ),
+          );
+      final sessions = await loadPlannedSessions(
+        db,
+        fromDayKey: '2027-01-06',
+        weeks: 1,
+      );
+      final id = sessions.firstWhere((s) => s.dayKey == '2027-01-06').id;
+      await writeTrainingKey(db, '$sessionDonePrefix$id', '0');
+      expect(await runNotifyCheck(db, wed, n), isTrue);
     });
 
     test('permission refused leaves it off', () async {

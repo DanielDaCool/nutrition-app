@@ -42,6 +42,7 @@ Future<List<DayActivity>> loadActivityRange(
         sourceApp: w.sourceApp,
         kcal: w.kcal,
         distanceKm: w.distanceKm,
+        activityType: w.activityType,
       ),
     );
   }

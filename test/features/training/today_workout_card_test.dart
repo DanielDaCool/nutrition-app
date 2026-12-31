@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nutrition_app/app/providers.dart';
 import 'package:nutrition_app/data/db/database.dart';
 import 'package:nutrition_app/features/training/plan_repository.dart';
+import 'package:nutrition_app/features/training/training_repository.dart';
 import 'package:nutrition_app/features/training/widgets/today_workout_card.dart';
 
 import '../../helpers/test_db.dart';
@@ -92,5 +93,118 @@ void main() {
     await settle(tester);
     expect(find.byKey(const Key('todayWorkoutCard')), findsNothing);
     expect(find.textContaining('Long run'), findsNothing);
+  });
+
+  group('session checkbox', () {
+    const id = '2027-01-06|Long run|';
+    final box = find.byKey(const Key('sessionCheck|$id'));
+
+    Future<void> logRun() => db
+        .into(db.trainingActivities)
+        .insert(
+          TrainingActivitiesCompanion.insert(
+            id: const Value(1),
+            dayKey: '2027-01-06',
+            startTime: DateTime(2027, 1, 6, 8),
+            kind: 0,
+            name: 'Morning run',
+            movingSeconds: 1800,
+            distanceKm: const Value(5),
+            syncedAt: wed,
+          ),
+        );
+
+    bool checked(WidgetTester t) => t.widget<Checkbox>(box).value!;
+
+    testWidgets('is unchecked with no workout', (tester) async {
+      await tester.pumpWidget(app(db, wed));
+      await settle(tester);
+      expect(box, findsOneWidget);
+      expect(checked(tester), isFalse);
+    });
+
+    testWidgets('checks itself when the workout exists', (tester) async {
+      await logRun();
+      await tester.pumpWidget(app(db, wed));
+      await settle(tester);
+      expect(checked(tester), isTrue);
+      expect(find.byKey(const Key('sessionDone')), findsOneWidget);
+    });
+
+    testWidgets('tap unchecks an auto-checked session and persists', (
+      tester,
+    ) async {
+      await logRun();
+      await tester.pumpWidget(app(db, wed));
+      await settle(tester);
+      await tester.tap(box);
+      await settle(tester);
+      expect(checked(tester), isFalse);
+      expect(find.byKey(const Key('sessionTodo')), findsOneWidget);
+      expect(await readSessionOverrides(db), {id: false});
+      // Still unchecked after a rebuild from the database.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app(db, wed));
+      await settle(tester);
+      expect(checked(tester), isFalse);
+    });
+
+    testWidgets('tap checks an unchecked session, and tapping again clears '
+        'the override', (tester) async {
+      await tester.pumpWidget(app(db, wed));
+      await settle(tester);
+      await tester.tap(box);
+      await settle(tester);
+      expect(checked(tester), isTrue);
+      expect(await readSessionOverrides(db), {id: true});
+      await tester.tap(box);
+      await settle(tester);
+      expect(checked(tester), isFalse);
+      expect(await readSessionOverrides(db), isEmpty);
+    });
+
+    testWidgets('back to the automatic value removes the key', (tester) async {
+      await logRun();
+      await tester.pumpWidget(app(db, wed));
+      await settle(tester);
+      await tester.tap(box); // manual false
+      await settle(tester);
+      await tester.tap(box); // equals automatic (true)
+      await settle(tester);
+      expect(checked(tester), isTrue);
+      expect(await readSessionOverrides(db), isEmpty);
+    });
+
+    testWidgets('a manual check survives with no workout', (tester) async {
+      await writeTrainingKey(db, '$sessionDonePrefix$id', '1');
+      await tester.pumpWidget(app(db, wed));
+      await settle(tester);
+      expect(checked(tester), isTrue);
+      expect(find.byKey(const Key('sessionDone')), findsOneWidget);
+    });
+
+    testWidgets('a stale key for a gone session is ignored', (tester) async {
+      await writeTrainingKey(db, '${sessionDonePrefix}2020-01-01|Old|', '1');
+      await tester.pumpWidget(app(db, wed));
+      await settle(tester);
+      expect(checked(tester), isFalse);
+    });
+
+    testWidgets('no overflow on a narrow screen', (tester) async {
+      tester.view.physicalSize = const Size(260, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(db, wed));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(box, findsOneWidget);
+    });
+
+    testWidgets('nothing when there are no sessions', (tester) async {
+      await skipDay(db, '2027-01-06', wed);
+      await tester.pumpWidget(app(db, wed));
+      await settle(tester);
+      expect(find.byType(Checkbox), findsNothing);
+    });
   });
 }

@@ -427,4 +427,36 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('checkboxes on the week card and next sessions; a hand check '
+      'moves the session out of next sessions', (tester) async {
+    tall(tester);
+    await saveStartKm(db, 10);
+    await tester.pumpWidget(app(db));
+    await settle(tester);
+    final week = find.descendant(
+      of: find.byKey(const Key('weekView')),
+      matching: find.byType(Checkbox),
+    );
+    final next = find.descendant(
+      of: find.byKey(const Key('nextSessions')),
+      matching: find.byType(Checkbox),
+    );
+    expect(week, findsWidgets);
+    expect(next, findsNWidgets(3));
+    final first = tester.widget<Checkbox>(next.first);
+    final firstKey = first.key!;
+    await tester.tap(next.first);
+    await settle(tester);
+    expect(await readSessionOverrides(db), hasLength(1));
+    // Now checked in the week card, and gone from next sessions.
+    expect(tester.widget<Checkbox>(find.byKey(firstKey).first).value, isTrue);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('nextSessions')),
+        matching: find.byKey(firstKey),
+      ),
+      findsNothing,
+    );
+  });
 }

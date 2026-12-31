@@ -54,6 +54,39 @@ void main() {
     expect(d.run, isFalse);
   });
 
+  group('which Health Connect workouts count as the lift', () {
+    bool lift(String title, [String? type, bool manual = false]) =>
+        dayDoneFor('2027-01-06', const [], [
+          WorkoutSummary(
+            id: 'w',
+            title: title,
+            start: DateTime(2027, 1, 6, 7),
+            end: DateTime(2027, 1, 6, 8),
+            activityType: type,
+            isManual: manual,
+          ),
+        ]).lift;
+
+    test('a walk, yoga and a bike ride do not', () {
+      expect(lift('Walking', 'WALKING'), isFalse);
+      expect(lift('Yoga', 'YOGA'), isFalse);
+      expect(lift('Biking', 'BIKING'), isFalse);
+      expect(lift('Exercise', 'HIGH_INTENSITY_INTERVAL_TRAINING'), isFalse);
+    });
+    test('strength exercise types do', () {
+      expect(lift('Workout', 'STRENGTH_TRAINING'), isTrue);
+      expect(lift('Workout', 'WEIGHTLIFTING'), isTrue);
+      expect(lift('Workout', 'CALISTHENICS'), isTrue);
+    });
+    test('a title that says so does', () {
+      expect(lift('Hevy workout', 'OTHER'), isTrue);
+      expect(lift('Gym session'), isTrue);
+    });
+    test('a manually logged exercise never does', () {
+      expect(lift('Strength', null, true), isFalse);
+    });
+  });
+
   group('Health Connect runs with a distance rule', () {
     WorkoutSummary hcRun(int minutes, {double? km, int hour = 7}) =>
         WorkoutSummary(

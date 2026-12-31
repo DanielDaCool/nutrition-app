@@ -114,7 +114,12 @@ class WorkoutSummary {
     this.isManual = false,
     this.distanceKm,
     this.inclinePct,
+    this.activityType,
   });
+
+  /// The `health` plugin's exercise type name (e.g. `STRENGTH_TRAINING`) for
+  /// synced workouts; null for manual entries.
+  final String? activityType;
 
   /// Health Connect record id, or `manual-<id>` for a manually logged entry.
   final String id;
