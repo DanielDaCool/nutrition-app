@@ -53,4 +53,47 @@ void main() {
     expect(d.lift, isTrue);
     expect(d.run, isFalse);
   });
+
+  group('Health Connect runs with a distance rule', () {
+    WorkoutSummary hcRun(int minutes, {double? km, int hour = 7}) =>
+        WorkoutSummary(
+          id: 'w$hour',
+          title: 'Running',
+          start: DateTime(2027, 1, 6, hour),
+          end: DateTime(2027, 1, 6, hour).add(Duration(minutes: minutes)),
+          distanceKm: km,
+        );
+    bool done(List<WorkoutSummary> w, [List<TrainingActivity> a = const []]) =>
+        dayDoneFor('2027-01-06', a, w).run;
+
+    test('3 km with a known distance counts', () {
+      expect(done([hcRun(25, km: 3)]), isTrue);
+    });
+    test('2.7 km counts, 2.6 km does not', () {
+      expect(done([hcRun(25, km: 2.7)]), isTrue);
+      expect(done([hcRun(25, km: 2.6)]), isFalse);
+    });
+    test('1.4 km known distance does not count even after 20 minutes', () {
+      expect(done([hcRun(20, km: 1.4)]), isFalse);
+    });
+    test('no distance: 20 minutes counts, 10 minutes does not', () {
+      expect(done([hcRun(20)]), isTrue);
+      expect(done([hcRun(10)]), isFalse);
+    });
+    test('a zero distance is the same as unknown', () {
+      expect(done([hcRun(20, km: 0)]), isTrue);
+    });
+    test('a short Strava run is not rescued by its distance-less HC copy', () {
+      expect(done([hcRun(25)], [act(0, 1.4)]), isFalse);
+    });
+    test('a Strava run and a different HC run later: the HC one counts', () {
+      expect(done([hcRun(25, km: 3.2, hour: 18)], [act(0, 1.4)]), isTrue);
+    });
+    test('a Health Connect run does not mark the lift', () {
+      expect(
+        dayDoneFor('2027-01-06', const [], [hcRun(25, km: 3)]).lift,
+        isFalse,
+      );
+    });
+  });
 }

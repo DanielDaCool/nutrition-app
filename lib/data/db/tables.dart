@@ -143,6 +143,10 @@ class Workouts extends Table {
   TextColumn get activityType => text().nullable()();
   TextColumn get sourceApp => text().nullable()();
   RealColumn get kcal => real().nullable()();
+
+  /// Session distance in km (sum of Health Connect distance records inside
+  /// the session); null when the source wrote none.
+  RealColumn get distanceKm => real().nullable()();
   DateTimeColumn get syncedAt => dateTime()();
 
   @override

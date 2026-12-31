@@ -91,12 +91,20 @@ class _Fake {
           int.tryParse(req.url.queryParameters['per_page'] ?? '') ?? 100;
       final page = int.tryParse(req.url.queryParameters['page'] ?? '') ?? 1;
       final from = (page - 1) * perPage;
-      final slice = from >= activities.length
+      // Like Strava: only activities that started after `after`.
+      final afterSec = int.tryParse(req.url.queryParameters['after'] ?? '');
+      final visible = [
+        for (final a in activities)
+          if (afterSec == null ||
+              DateTime.parse(a['start_date'] as String)
+                          .millisecondsSinceEpoch ~/
+                      1000 >
+                  afterSec)
+            a,
+      ];
+      final slice = from >= visible.length
           ? <Map<String, dynamic>>[]
-          : activities.sublist(
-              from,
-              (from + perPage).clamp(0, activities.length),
-            );
+          : visible.sublist(from, (from + perPage).clamp(0, visible.length));
       return http.Response(jsonEncode(slice), 200);
     }
     if (p.endsWith('/streams')) {
@@ -183,6 +191,25 @@ void main() {
     expect(r.newActivities, 0);
     // zones are cached for a day: only the list call
     expect(f.paths, ['/api/v3/athlete/activities']);
+  });
+
+  test('a run that started 10 days before the newest one is still imported '
+      'on the next sync, one 20 days before is not', () async {
+    final f = _Fake(activities: [_run(1)]); // 2026-12-27
+    await syncFor(f).sync();
+    // The watch syncs to Strava late: runs from 10 and 20 days before the
+    // newest stored one (27 Dec) show up now.
+    f.activities = [
+      _run(1),
+      _run(2, date: '2026-12-17T07:10:00Z'),
+      _run(3, date: '2026-12-07T07:10:00Z'),
+    ];
+    final r = await syncFor(f).sync();
+    expect(r.newActivities, 1);
+    final ids = (await db.select(db.trainingActivities).get())
+        .map((a) => a.id)
+        .toSet();
+    expect(ids, {1, 2});
   });
 
   test('skips other sports', () async {

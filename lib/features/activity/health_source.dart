@@ -27,6 +27,7 @@ class HcWorkout {
     this.title,
     this.sourceApp,
     this.kcal,
+    this.distanceKm,
   });
 
   /// Health Connect record id (metadata.id), stable across reads.
@@ -47,6 +48,10 @@ class HcWorkout {
 
   /// Energy burned during the session, when available.
   final double? kcal;
+
+  /// Distance covered, in km, when the source wrote distance records inside
+  /// the session (a watch run does). Null when absent. Heart rate is not read.
+  final double? distanceKm;
 }
 
 /// Read-only access to Health Connect. Methods other than the read calls may

@@ -15,9 +15,11 @@ import '../../domain/models.dart';
 import '../activity/activity_providers.dart';
 import 'calendar_channel_gateway.dart';
 import 'calendar_sync.dart';
+import 'chart_data.dart' show parseZoneSeconds;
 import 'pace_logic.dart';
 import 'plan_logic.dart';
 import 'plan_repository.dart';
+import 'run_merge.dart';
 import 'training_kinds.dart';
 import 'training_notifications.dart';
 import 'training_repository.dart';
@@ -134,16 +136,99 @@ final recentTrainingActivitiesProvider = StreamProvider<List<TrainingActivity>>(
 
 final _runTitle = RegExp(r'run|jog', caseSensitive: false);
 
-/// Shortest Health Connect run that counts as the planned run. These workouts
-/// have no distance stored, so the duration stands in for it.
+/// Whether a Health Connect workout is a run (its title or exercise type).
+bool isRunWorkout(String title, [String? activityType]) =>
+    _runTitle.hasMatch(title) ||
+    (activityType != null && _runTitle.hasMatch(activityType));
+
+/// Health Connect runs of the days from..to, oldest first.
+final healthConnectRunsRangeProvider =
+    StreamProvider.family<List<Workout>, (String from, String to)>((
+      ref,
+      range,
+    ) {
+      final db = ref.watch(databaseProvider);
+      return (db.select(db.workouts)
+            ..where((t) => t.dayKey.isBetweenValues(range.$1, range.$2))
+            ..orderBy([(t) => OrderingTerm.asc(t.startTime)]))
+          .watch()
+          .map(
+            (rows) => [
+              for (final w in rows)
+                if (isRunWorkout(w.title, w.activityType)) w,
+            ],
+          );
+    });
+
+/// Strava runs (with heart rate and zones) and Health Connect runs as one
+/// list in which a run recorded twice counts once. Health Connect runs have
+/// no heart rate. While either source loads or fails, the other one stands
+/// alone.
+List<MergedRun> mergedRuns(
+  Iterable<TrainingActivity> activities,
+  Iterable<Workout> healthConnectRuns,
+) {
+  return mergeRuns(
+    [
+      for (final a in activities)
+        if (a.kind == TrainingActivityKind.run.index)
+          MergedRun(
+            start: a.startTime,
+            movingSeconds: a.movingSeconds,
+            distanceKm: a.distanceKm,
+            avgHeartRate: a.avgHeartRate,
+            zoneSeconds: parseZoneSeconds(a.zoneSecondsJson),
+            source: RunSource.strava,
+          ),
+    ],
+    [
+      for (final w in healthConnectRuns)
+        MergedRun(
+          start: w.startTime,
+          end: w.endTime,
+          movingSeconds: w.endTime.difference(w.startTime).inSeconds,
+          distanceKm: (w.distanceKm ?? 0) > 0 ? w.distanceKm : null,
+          source: RunSource.healthConnect,
+        ),
+    ],
+  );
+}
+
+/// All runs of the days from..to, merged across Strava and Health Connect.
+final mergedRunsRangeProvider =
+    Provider.family<List<MergedRun>, (String from, String to)>((ref, range) {
+      final acts = ref.watch(trainingActivitiesRangeProvider(range));
+      final hc = ref.watch(healthConnectRunsRangeProvider(range));
+      return mergedRuns(
+        acts.value ?? const <TrainingActivity>[],
+        hc.value ?? const <Workout>[],
+      );
+    });
+
+/// A run counts as the planned run from this distance (90% of the minimum
+/// run length).
+const minPlannedRunKm = minRunKm * 0.9;
+
+/// Shortest run that counts as the planned run when its distance is unknown
+/// (a Health Connect run without distance records): the duration stands in.
 const minHealthConnectRun = Duration(minutes: 18);
+
+/// Whether one run counts as the planned run: its distance is at least
+/// [minPlannedRunKm]; with no distance, a Health Connect run must last at
+/// least [minHealthConnectRun] (a Strava run with no distance counts).
+bool runCountsAsPlanned(MergedRun r) {
+  final km = r.distanceKm;
+  if (km != null) return km >= minPlannedRunKm;
+  if (r.source == RunSource.strava) return true;
+  return Duration(seconds: r.movingSeconds) >= minHealthConnectRun;
+}
 
 /// Done status of one day.
 ///
-/// - A run activity (Strava) of at least 90% of the minimum run length means
-///   the run is done (no distance counts too).
-/// - A Health Connect workout titled like a run counts as the run only if it
-///   lasted at least [minHealthConnectRun].
+/// - A run counts as the planned run by one distance rule, whichever app
+///   recorded it ([runCountsAsPlanned]). A run recorded in both Strava and
+///   Health Connect is one run (Strava's copy wins), so a short Strava run
+///   is not rescued by its distance-less Health Connect twin.
 /// - A lift activity or any other Health Connect workout means the lift is
 ///   done.
 DayDone dayDoneFor(
@@ -151,43 +236,63 @@ DayDone dayDoneFor(
   List<TrainingActivity> activities,
   List<WorkoutSummary> workouts,
 ) {
-  var run = false;
   var lift = false;
+  final stravaRuns = <MergedRun>[];
+  final hcRuns = <MergedRun>[];
   for (final a in activities) {
     if (a.dayKey != dayKey) continue;
     if (a.kind == TrainingActivityKind.run.index) {
-      final km = a.distanceKm;
-      if (km == null || km >= minRunKm * 0.9) run = true;
+      stravaRuns.add(
+        MergedRun(
+          start: a.startTime,
+          movingSeconds: a.movingSeconds,
+          distanceKm: a.distanceKm,
+          avgHeartRate: a.avgHeartRate,
+          source: RunSource.strava,
+        ),
+      );
     } else {
       lift = true;
     }
   }
   for (final w in workouts) {
     if (_runTitle.hasMatch(w.title)) {
-      if (w.end.difference(w.start) >= minHealthConnectRun) run = true;
+      final km = w.distanceKm;
+      hcRuns.add(
+        MergedRun(
+          start: w.start,
+          end: w.end,
+          movingSeconds: w.end.difference(w.start).inSeconds,
+          distanceKm: (km ?? 0) > 0 ? km : null,
+          source: RunSource.healthConnect,
+        ),
+      );
     } else {
       lift = true;
     }
   }
+  final run = mergeRuns(stravaRuns, hcRuns).any(runCountsAsPlanned);
   return DayDone(run: run, lift: lift);
 }
 
 /// How far back past runs count for the suggested pace.
 const paceLookbackDays = 56;
 
-/// The suggested easy pace from the last [paceLookbackDays] days of runs.
+/// The suggested easy pace from the last [paceLookbackDays] days of runs, from
+/// Strava and Health Connect (Health Connect runs only when they have a
+/// distance), each run counted once.
 final easyPaceProvider = Provider<EasyPace>((ref) {
   final today = dayKeyOf(ref.watch(clockProvider)());
-  final acts = ref.watch(
-    trainingActivitiesRangeProvider((addDays(today, -paceLookbackDays), today)),
+  final runs = ref.watch(
+    mergedRunsRangeProvider((addDays(today, -paceLookbackDays), today)),
   );
   return suggestEasyPace([
-    for (final a in acts.value ?? const <TrainingActivity>[])
-      if (a.kind == TrainingActivityKind.run.index && a.distanceKm != null)
+    for (final r in runs)
+      if (r.distanceKm != null)
         RunSample(
-          distanceKm: a.distanceKm!,
-          movingSeconds: a.movingSeconds,
-          avgHeartRate: a.avgHeartRate,
+          distanceKm: r.distanceKm!,
+          movingSeconds: r.movingSeconds,
+          avgHeartRate: r.avgHeartRate,
         ),
   ]);
 });
@@ -244,6 +349,7 @@ final trainingViewProvider = Provider<AsyncValue<TrainingView>>((ref) {
   final end = addDays(nextStart, 6);
   final acts = ref.watch(trainingActivitiesRangeProvider((weekStart, end)));
   final hc = ref.watch(activityRangeProvider((weekStart, end)));
+  final hcRuns = ref.watch(healthConnectRunsRangeProvider((weekStart, end)));
 
   for (final v in <AsyncValue<Object?>>[config, settings, overrides, acts]) {
     if (v.hasError) return AsyncError(v.error!, v.stackTrace!);
@@ -279,14 +385,14 @@ final trainingViewProvider = Provider<AsyncValue<TrainingView>>((ref) {
       );
     }
   }
-  final doneKm = activities
-      .where(
-        (a) =>
-            a.kind == TrainingActivityKind.run.index &&
-            a.dayKey.compareTo(weekStart) >= 0 &&
-            a.dayKey.compareTo(nextStart) < 0,
-      )
-      .fold<double>(0, (s, a) => s + (a.distanceKm ?? 0));
+  final doneKm = mergedRuns(activities, hcRuns.value ?? const <Workout>[])
+      .where((r) => r.distanceKm != null)
+      .fold<double>(0, (s, r) {
+        final day = dayKeyOf(r.start);
+        final inWeek =
+            day.compareTo(weekStart) >= 0 && day.compareTo(nextStart) < 0;
+        return inWeek ? s + r.distanceKm! : s;
+      });
 
   final upcoming = <PlannedSession>[
     for (final p in [week, next])

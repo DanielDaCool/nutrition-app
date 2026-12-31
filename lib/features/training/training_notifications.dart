@@ -116,6 +116,7 @@ Future<bool> runNotifyCheck(
           title: w.title,
           start: w.startTime,
           end: w.endTime,
+          distanceKm: w.distanceKm,
         ),
     ];
     final done = dayDoneFor(today, acts, works);

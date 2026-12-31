@@ -57,7 +57,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -66,11 +66,24 @@ class AppDatabase extends _$AppDatabase {
       if (from < 2) await _addManualExercises(m);
       if (from < 3) await _addGoalDirection(m);
       if (from < 4) await _addTrainingTables(m);
+      if (from < 5) await _addWorkoutDistance(m);
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// v4 -> v5. Adds Workouts.distanceKm (null for existing rows until the
+  /// next Health Connect sync fills it). Guarded so a half-applied run can be
+  /// repeated.
+  Future<void> _addWorkoutDistance(Migrator m) async {
+    final columns = await customSelect(
+      "SELECT name FROM pragma_table_info('workouts')",
+    ).map((r) => r.read<String>('name')).get();
+    if (!columns.contains('distance_km')) {
+      await m.addColumn(workouts, workouts.distanceKm);
+    }
+  }
 
   /// v3 -> v4. Adds the training tables (Strava sync, lift sets, one-week
   /// plan overrides). Guarded so a half-applied run can be repeated.

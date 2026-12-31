@@ -322,6 +322,38 @@ void main() {
     expect(await target.select(target.weighIns).get(), hasLength(1));
   });
 
+  test('a v4 backup without Workouts.distanceKm imports with null', () async {
+    await seedEverything(source);
+    final data = jsonDecode(await exportText(source)) as Map<String, dynamic>;
+    data['schemaVersion'] = 4;
+    final rows = (data['tables'] as Map)['workouts'] as List;
+    expect(rows, isNotEmpty);
+    for (final r in rows) {
+      (r as Map).remove('distanceKm');
+    }
+    await restoreExport(
+      target,
+      parseExport(resign(data), currentSchemaVersion: target.schemaVersion),
+    );
+    final w = await target.select(target.workouts).get();
+    expect(w, hasLength(rows.length));
+    expect(w.every((x) => x.distanceKm == null), isTrue);
+  });
+
+  test('a workout distance survives a round trip', () async {
+    await seedEverything(source);
+    await (source.update(source.workouts))
+        .write(const WorkoutsCompanion(distanceKm: Value(5.25)));
+    await restoreExport(
+      target,
+      parseExport(
+        await exportText(source),
+        currentSchemaVersion: target.schemaVersion,
+      ),
+    );
+    expect((await target.select(target.workouts).get()).first.distanceKm, 5.25);
+  });
+
   test('a v3 backup without the training tables imports', () async {
     await seedEverything(source);
     final data = jsonDecode(await exportText(source)) as Map<String, dynamic>;

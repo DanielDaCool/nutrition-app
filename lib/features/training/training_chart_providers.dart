@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../core/day_key.dart';
+import '../../data/db/database.dart';
 import 'chart_data.dart';
+import 'plan_providers.dart';
 import 'regular_week.dart' show weekStartOf;
-import 'training_kinds.dart';
 
 /// How many weeks the training charts look back.
 const trainingChartWeeks = 26;
@@ -37,29 +38,29 @@ final trainingChartWindowProvider =
       return (weekStartsBetween(firstWeek, lastWeek), firstWeek);
     });
 
-final _runsProvider = StreamProvider<List<RunPoint>>((ref) {
-  final db = ref.watch(databaseProvider);
-  final firstWeek = ref.watch(trainingChartWindowProvider).$2;
-  final query = db.select(db.trainingActivities)
-    ..where(
-      (t) =>
-          t.kind.equals(TrainingActivityKind.run.index) &
-          t.dayKey.isBiggerOrEqualValue(firstWeek) &
-          t.distanceKm.isNotNull(),
-    );
-  return query.watch().map(
-    (rows) => [
-      for (final r in rows)
-        if ((r.distanceKm ?? 0) > 0)
-          RunPoint(
-            dayKey: r.dayKey,
-            distanceKm: r.distanceKm!,
-            movingSeconds: r.movingSeconds,
-            avgHeartRate: r.avgHeartRate,
-            zoneSeconds: parseZoneSeconds(r.zoneSecondsJson),
-          ),
-    ],
-  );
+/// Strava and Health Connect runs, each run once. Health Connect runs
+/// without a distance are left out (no km, no pace); they have no zones.
+final _runsProvider = Provider<AsyncValue<List<RunPoint>>>((ref) {
+  final window = ref.watch(trainingChartWindowProvider);
+  final range = (window.$2, addDays(window.$1.last, 6));
+  final acts = ref.watch(trainingActivitiesRangeProvider(range));
+  final hc = ref.watch(healthConnectRunsRangeProvider(range));
+  if (acts.hasError) return AsyncError(acts.error!, acts.stackTrace!);
+  final a = acts.value;
+  if (a == null) return const AsyncLoading();
+  // Health Connect is optional: while it loads or fails, rely on Strava.
+  final merged = mergedRuns(a, hc.value ?? const <Workout>[]);
+  return AsyncData([
+    for (final r in merged)
+      if ((r.distanceKm ?? 0) > 0)
+        RunPoint(
+          dayKey: dayKeyOf(r.start),
+          distanceKm: r.distanceKm!,
+          movingSeconds: r.movingSeconds,
+          avgHeartRate: r.avgHeartRate,
+          zoneSeconds: r.zoneSeconds,
+        ),
+  ]);
 });
 
 final _setsProvider = StreamProvider<List<SetPoint>>((ref) {
@@ -103,6 +104,7 @@ final trainingChartDataProvider = Provider<AsyncValue<TrainingChartData>>((
 
 /// Re-reads both tables (the Try again button).
 void refreshTrainingCharts(WidgetRef ref) {
-  ref.invalidate(_runsProvider);
+  ref.invalidate(trainingActivitiesRangeProvider);
+  ref.invalidate(healthConnectRunsRangeProvider);
   ref.invalidate(_setsProvider);
 }

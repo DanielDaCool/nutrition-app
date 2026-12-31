@@ -210,6 +210,7 @@ class HealthSyncService {
                   activityType: Value(w.activityType),
                   sourceApp: Value(w.sourceApp),
                   kcal: Value(w.kcal),
+                  distanceKm: Value(w.distanceKm),
                   syncedAt: now,
                 ),
               );
