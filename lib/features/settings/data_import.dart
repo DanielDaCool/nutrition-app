@@ -170,6 +170,9 @@ void _upgrade(
       tables.putIfAbsent(name, () => <Map<String, dynamic>>[]);
     }
   }
+  // v5 only adds the nullable Workouts.distanceKm: old rows have no key, which
+  // the row reader reads as null (same as the migration's default). Nothing to
+  // transform.
 }
 
 /// Replaces every table's contents with [export], in one transaction: on any

@@ -51,6 +51,7 @@ void main() {
     String type = 'STRENGTH_TRAINING',
     String? title,
     double? kcal,
+    double? distanceKm,
   }) => HcWorkout(
     id: id,
     start: start,
@@ -59,6 +60,7 @@ void main() {
     title: title,
     sourceApp: 'com.hevy',
     kcal: kcal,
+    distanceKm: distanceKm,
   );
 
   group('sync window', () {
@@ -129,6 +131,33 @@ void main() {
   });
 
   group('upserts', () {
+    test('a run\'s distance is stored and updated; none stays null', () async {
+      source.workoutRecords
+        ..add(
+          workout(
+            'run',
+            DateTime(2026, 9, 24, 7),
+            type: 'RUNNING',
+            distanceKm: 5.2,
+          ),
+        )
+        ..add(workout('lift', DateTime(2026, 9, 24, 18)));
+      await syncNow();
+      var rows = {for (final w in await db.select(db.workouts).get()) w.id: w};
+      expect(rows['run']!.distanceKm, 5.2);
+      expect(rows['lift']!.distanceKm, isNull);
+
+      source.workoutRecords[0] = workout(
+        'run',
+        DateTime(2026, 9, 24, 7),
+        type: 'RUNNING',
+        distanceKm: 5.4,
+      );
+      await syncNow();
+      rows = {for (final w in await db.select(db.workouts).get()) w.id: w};
+      expect(rows['run']!.distanceKm, 5.4);
+    });
+
     test('syncing twice keeps one row per day and per workout', () async {
       source.stepsByDay['2026-09-24'] = 5000;
       source.workoutRecords.add(workout('w1', DateTime(2026, 9, 24, 18)));

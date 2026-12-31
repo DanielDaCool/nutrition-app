@@ -130,6 +130,8 @@ void main() {
     await db.customStatement('DROP TABLE lift_sets');
     await db.customStatement('DROP TABLE training_overrides');
     await db.customStatement('DROP TABLE training_activities');
+    // Older installs also lack Workouts.distance_km (added in v5).
+    await db.customStatement('ALTER TABLE workouts DROP COLUMN distance_km');
   }
 
   Future<void> expectTrainingTablesWork(AppDatabase db) async {
@@ -230,6 +232,54 @@ void main() {
     expect(days.single.workouts, isEmpty);
   });
 
+  Future<void> insertWorkout(AppDatabase db, {double? distanceKm}) => db
+      .into(db.workouts)
+      .insert(
+        WorkoutsCompanion.insert(
+          id: 'hc-1',
+          dayKey: '2026-12-27',
+          title: 'Running',
+          startTime: DateTime(2026, 12, 27, 7),
+          endTime: DateTime(2026, 12, 27, 7, 30),
+          syncedAt: DateTime(2026, 12, 27, 8),
+          distanceKm: Value(distanceKm),
+        ),
+      );
+
+  test('v4 install keeps its workouts and gets Workouts.distanceKm', () async {
+    final db0 = open();
+    await db0.customSelect('SELECT 1').get();
+    await insertWorkout(db0);
+    await db0.customStatement('ALTER TABLE workouts DROP COLUMN distance_km');
+    await db0.customStatement('PRAGMA user_version = 4');
+    await db0.close();
+
+    final db = open();
+    addTearDown(db.close);
+    final w = await db.select(db.workouts).getSingle();
+    expect(w.id, 'hc-1');
+    expect(w.title, 'Running');
+    expect(w.distanceKm, isNull);
+    await (db.update(db.workouts))
+        .write(const WorkoutsCompanion(distanceKm: Value(5.2)));
+    expect((await db.select(db.workouts).getSingle()).distanceKm, 5.2);
+  });
+
+  test(
+    'a half-applied v5 step (column already there) can be repeated',
+    () async {
+      final db0 = open();
+      await db0.customSelect('SELECT 1').get();
+      await insertWorkout(db0, distanceKm: 3.4);
+      await db0.customStatement('PRAGMA user_version = 4');
+      await db0.close();
+
+      final db = open();
+      addTearDown(db.close);
+      expect((await db.select(db.workouts).getSingle()).distanceKm, 3.4);
+    },
+  );
+
   test('bumping schemaVersion needs a migration step and an import upgrade', () {
     // This number changed? A schema change needs all of:
     //  1. A migration step in AppDatabase.migration (lib/data/db/database.dart)
@@ -243,6 +293,6 @@ void main() {
     // through unnoticed.
     final db = open();
     addTearDown(db.close);
-    expect(db.schemaVersion, 4);
+    expect(db.schemaVersion, 5);
   });
 }

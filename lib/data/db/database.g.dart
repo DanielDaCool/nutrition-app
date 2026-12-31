@@ -3534,6 +3534,17 @@ class $WorkoutsTable extends Workouts with TableInfo<$WorkoutsTable, Workout> {
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _distanceKmMeta = const VerificationMeta(
+    'distanceKm',
+  );
+  @override
+  late final GeneratedColumn<double> distanceKm = GeneratedColumn<double>(
+    'distance_km',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _syncedAtMeta = const VerificationMeta(
     'syncedAt',
   );
@@ -3555,6 +3566,7 @@ class $WorkoutsTable extends Workouts with TableInfo<$WorkoutsTable, Workout> {
     activityType,
     sourceApp,
     kcal,
+    distanceKm,
     syncedAt,
   ];
   @override
@@ -3627,6 +3639,12 @@ class $WorkoutsTable extends Workouts with TableInfo<$WorkoutsTable, Workout> {
         kcal.isAcceptableOrUnknown(data['kcal']!, _kcalMeta),
       );
     }
+    if (data.containsKey('distance_km')) {
+      context.handle(
+        _distanceKmMeta,
+        distanceKm.isAcceptableOrUnknown(data['distance_km']!, _distanceKmMeta),
+      );
+    }
     if (data.containsKey('synced_at')) {
       context.handle(
         _syncedAtMeta,
@@ -3676,6 +3694,10 @@ class $WorkoutsTable extends Workouts with TableInfo<$WorkoutsTable, Workout> {
         DriftSqlType.double,
         data['${effectivePrefix}kcal'],
       ),
+      distanceKm: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}distance_km'],
+      ),
       syncedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}synced_at'],
@@ -3701,6 +3723,10 @@ class Workout extends DataClass implements Insertable<Workout> {
   final String? activityType;
   final String? sourceApp;
   final double? kcal;
+
+  /// Session distance in km (sum of Health Connect distance records inside
+  /// the session); null when the source wrote none.
+  final double? distanceKm;
   final DateTime syncedAt;
   const Workout({
     required this.id,
@@ -3711,6 +3737,7 @@ class Workout extends DataClass implements Insertable<Workout> {
     this.activityType,
     this.sourceApp,
     this.kcal,
+    this.distanceKm,
     required this.syncedAt,
   });
   @override
@@ -3730,6 +3757,9 @@ class Workout extends DataClass implements Insertable<Workout> {
     if (!nullToAbsent || kcal != null) {
       map['kcal'] = Variable<double>(kcal);
     }
+    if (!nullToAbsent || distanceKm != null) {
+      map['distance_km'] = Variable<double>(distanceKm);
+    }
     map['synced_at'] = Variable<DateTime>(syncedAt);
     return map;
   }
@@ -3748,6 +3778,9 @@ class Workout extends DataClass implements Insertable<Workout> {
           ? const Value.absent()
           : Value(sourceApp),
       kcal: kcal == null && nullToAbsent ? const Value.absent() : Value(kcal),
+      distanceKm: distanceKm == null && nullToAbsent
+          ? const Value.absent()
+          : Value(distanceKm),
       syncedAt: Value(syncedAt),
     );
   }
@@ -3766,6 +3799,7 @@ class Workout extends DataClass implements Insertable<Workout> {
       activityType: serializer.fromJson<String?>(json['activityType']),
       sourceApp: serializer.fromJson<String?>(json['sourceApp']),
       kcal: serializer.fromJson<double?>(json['kcal']),
+      distanceKm: serializer.fromJson<double?>(json['distanceKm']),
       syncedAt: serializer.fromJson<DateTime>(json['syncedAt']),
     );
   }
@@ -3781,6 +3815,7 @@ class Workout extends DataClass implements Insertable<Workout> {
       'activityType': serializer.toJson<String?>(activityType),
       'sourceApp': serializer.toJson<String?>(sourceApp),
       'kcal': serializer.toJson<double?>(kcal),
+      'distanceKm': serializer.toJson<double?>(distanceKm),
       'syncedAt': serializer.toJson<DateTime>(syncedAt),
     };
   }
@@ -3794,6 +3829,7 @@ class Workout extends DataClass implements Insertable<Workout> {
     Value<String?> activityType = const Value.absent(),
     Value<String?> sourceApp = const Value.absent(),
     Value<double?> kcal = const Value.absent(),
+    Value<double?> distanceKm = const Value.absent(),
     DateTime? syncedAt,
   }) => Workout(
     id: id ?? this.id,
@@ -3804,6 +3840,7 @@ class Workout extends DataClass implements Insertable<Workout> {
     activityType: activityType.present ? activityType.value : this.activityType,
     sourceApp: sourceApp.present ? sourceApp.value : this.sourceApp,
     kcal: kcal.present ? kcal.value : this.kcal,
+    distanceKm: distanceKm.present ? distanceKm.value : this.distanceKm,
     syncedAt: syncedAt ?? this.syncedAt,
   );
   Workout copyWithCompanion(WorkoutsCompanion data) {
@@ -3818,6 +3855,9 @@ class Workout extends DataClass implements Insertable<Workout> {
           : this.activityType,
       sourceApp: data.sourceApp.present ? data.sourceApp.value : this.sourceApp,
       kcal: data.kcal.present ? data.kcal.value : this.kcal,
+      distanceKm: data.distanceKm.present
+          ? data.distanceKm.value
+          : this.distanceKm,
       syncedAt: data.syncedAt.present ? data.syncedAt.value : this.syncedAt,
     );
   }
@@ -3833,6 +3873,7 @@ class Workout extends DataClass implements Insertable<Workout> {
           ..write('activityType: $activityType, ')
           ..write('sourceApp: $sourceApp, ')
           ..write('kcal: $kcal, ')
+          ..write('distanceKm: $distanceKm, ')
           ..write('syncedAt: $syncedAt')
           ..write(')'))
         .toString();
@@ -3848,6 +3889,7 @@ class Workout extends DataClass implements Insertable<Workout> {
     activityType,
     sourceApp,
     kcal,
+    distanceKm,
     syncedAt,
   );
   @override
@@ -3862,6 +3904,7 @@ class Workout extends DataClass implements Insertable<Workout> {
           other.activityType == this.activityType &&
           other.sourceApp == this.sourceApp &&
           other.kcal == this.kcal &&
+          other.distanceKm == this.distanceKm &&
           other.syncedAt == this.syncedAt);
 }
 
@@ -3874,6 +3917,7 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
   final Value<String?> activityType;
   final Value<String?> sourceApp;
   final Value<double?> kcal;
+  final Value<double?> distanceKm;
   final Value<DateTime> syncedAt;
   final Value<int> rowid;
   const WorkoutsCompanion({
@@ -3885,6 +3929,7 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
     this.activityType = const Value.absent(),
     this.sourceApp = const Value.absent(),
     this.kcal = const Value.absent(),
+    this.distanceKm = const Value.absent(),
     this.syncedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -3897,6 +3942,7 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
     this.activityType = const Value.absent(),
     this.sourceApp = const Value.absent(),
     this.kcal = const Value.absent(),
+    this.distanceKm = const Value.absent(),
     required DateTime syncedAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -3914,6 +3960,7 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
     Expression<String>? activityType,
     Expression<String>? sourceApp,
     Expression<double>? kcal,
+    Expression<double>? distanceKm,
     Expression<DateTime>? syncedAt,
     Expression<int>? rowid,
   }) {
@@ -3926,6 +3973,7 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
       if (activityType != null) 'activity_type': activityType,
       if (sourceApp != null) 'source_app': sourceApp,
       if (kcal != null) 'kcal': kcal,
+      if (distanceKm != null) 'distance_km': distanceKm,
       if (syncedAt != null) 'synced_at': syncedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -3940,6 +3988,7 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
     Value<String?>? activityType,
     Value<String?>? sourceApp,
     Value<double?>? kcal,
+    Value<double?>? distanceKm,
     Value<DateTime>? syncedAt,
     Value<int>? rowid,
   }) {
@@ -3952,6 +4001,7 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
       activityType: activityType ?? this.activityType,
       sourceApp: sourceApp ?? this.sourceApp,
       kcal: kcal ?? this.kcal,
+      distanceKm: distanceKm ?? this.distanceKm,
       syncedAt: syncedAt ?? this.syncedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -3984,6 +4034,9 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
     if (kcal.present) {
       map['kcal'] = Variable<double>(kcal.value);
     }
+    if (distanceKm.present) {
+      map['distance_km'] = Variable<double>(distanceKm.value);
+    }
     if (syncedAt.present) {
       map['synced_at'] = Variable<DateTime>(syncedAt.value);
     }
@@ -4004,6 +4057,7 @@ class WorkoutsCompanion extends UpdateCompanion<Workout> {
           ..write('activityType: $activityType, ')
           ..write('sourceApp: $sourceApp, ')
           ..write('kcal: $kcal, ')
+          ..write('distanceKm: $distanceKm, ')
           ..write('syncedAt: $syncedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -9425,6 +9479,7 @@ typedef $$WorkoutsTableCreateCompanionBuilder = WorkoutsCompanion Function({
   Value<String?> activityType,
   Value<String?> sourceApp,
   Value<double?> kcal,
+  Value<double?> distanceKm,
   required DateTime syncedAt,
   Value<int> rowid,
 });
@@ -9437,6 +9492,7 @@ typedef $$WorkoutsTableUpdateCompanionBuilder = WorkoutsCompanion Function({
   Value<String?> activityType,
   Value<String?> sourceApp,
   Value<double?> kcal,
+  Value<double?> distanceKm,
   Value<DateTime> syncedAt,
   Value<int> rowid,
 });
@@ -9487,6 +9543,11 @@ class $$WorkoutsTableFilterComposer
 
   ColumnFilters<double> get kcal => $composableBuilder(
     column: $table.kcal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get distanceKm => $composableBuilder(
+    column: $table.distanceKm,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9545,6 +9606,11 @@ class $$WorkoutsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get distanceKm => $composableBuilder(
+    column: $table.distanceKm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get syncedAt => $composableBuilder(
     column: $table.syncedAt,
     builder: (column) => ColumnOrderings(column),
@@ -9586,6 +9652,11 @@ class $$WorkoutsTableAnnotationComposer
   GeneratedColumn<double> get kcal =>
       $composableBuilder(column: $table.kcal, builder: (column) => column);
 
+  GeneratedColumn<double> get distanceKm => $composableBuilder(
+    column: $table.distanceKm,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get syncedAt =>
       $composableBuilder(column: $table.syncedAt, builder: (column) => column);
 }
@@ -9626,6 +9697,7 @@ class $$WorkoutsTableTableManager
                 Value<String?> activityType = const Value.absent(),
                 Value<String?> sourceApp = const Value.absent(),
                 Value<double?> kcal = const Value.absent(),
+                Value<double?> distanceKm = const Value.absent(),
                 Value<DateTime> syncedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutsCompanion(
@@ -9637,6 +9709,7 @@ class $$WorkoutsTableTableManager
                 activityType: activityType,
                 sourceApp: sourceApp,
                 kcal: kcal,
+                distanceKm: distanceKm,
                 syncedAt: syncedAt,
                 rowid: rowid,
               ),
@@ -9650,6 +9723,7 @@ class $$WorkoutsTableTableManager
                 Value<String?> activityType = const Value.absent(),
                 Value<String?> sourceApp = const Value.absent(),
                 Value<double?> kcal = const Value.absent(),
+                Value<double?> distanceKm = const Value.absent(),
                 required DateTime syncedAt,
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutsCompanion.insert(
@@ -9661,6 +9735,7 @@ class $$WorkoutsTableTableManager
                 activityType: activityType,
                 sourceApp: sourceApp,
                 kcal: kcal,
+                distanceKm: distanceKm,
                 syncedAt: syncedAt,
                 rowid: rowid,
               ),

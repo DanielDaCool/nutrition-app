@@ -199,6 +199,9 @@ class HealthPackageSource implements HealthSource {
       final value = p.value;
       if (value is! hp.WorkoutHealthValue || p.uuid.isEmpty) continue;
       final kcal = value.totalEnergyBurned;
+      // totalDistance is the sum of the session's distance records in metres
+      // (health 13.3.2 HealthDataReader.handleWorkoutData, unit METER).
+      final meters = value.totalDistance;
       result.add(
         HcWorkout(
           id: p.uuid,
@@ -209,6 +212,7 @@ class HealthPackageSource implements HealthSource {
           title: null,
           sourceApp: p.sourceName.isEmpty ? null : p.sourceName,
           kcal: kcal == null || kcal <= 0 ? null : kcal.toDouble(),
+          distanceKm: meters == null || meters <= 0 ? null : meters / 1000,
         ),
       );
     }

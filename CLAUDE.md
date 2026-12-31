@@ -61,7 +61,7 @@ matching `vX.Y` tag on that commit. Don't do this unless asked.
 | D. Weight, Today, Dashboard | charts agent | `lib/features/weight/**`, `lib/features/today/**`, `lib/features/dashboard/**`, `test/features/{weight,today,dashboard}/**` | WeighIns |
 | F. Training | training agent | `lib/features/training/**`, `test/features/training/**` | TrainingActivities, LiftSets, TrainingOverrides, KeyValues (keys prefixed `training.`) |
 
-Note on D: Weight, Today and Dashboard content is composed into the Progress tab by `lib/features/dashboard/progress_screen.dart`. The app's display name is "Health" (repo and APK stay `nutrition`). The bottom bar is Today · Training · Progress · Settings; the Training tab is Android-only. The DB `schemaVersion` is now 4.
+Note on D: Weight, Today and Dashboard content is composed into the Progress tab by `lib/features/dashboard/progress_screen.dart`. The app's display name is "Health" (repo and APK stay `nutrition`). The bottom bar is Today · Training · Progress · Settings; the Training tab is Android-only. The DB `schemaVersion` is now 5.
 
 Contract names (keep them; replace stub bodies):
 - A: `currentTargetsProvider`, `checkInDueProvider`, `CheckInScreen`, `SettingsScreen`, `ChooseFeaturesScreen`
