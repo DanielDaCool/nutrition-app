@@ -8,6 +8,7 @@ import '../../../core/app_features.dart';
 import '../pace_logic.dart';
 import '../plan_logic.dart';
 import '../plan_providers.dart';
+import 'session_checkbox.dart';
 
 /// Shows today's sessions. Nothing while the feature is off, on any day but
 /// today, on a rest day, outside the plan dates, or while the plan loads.
@@ -55,6 +56,13 @@ class TodayWorkoutCard extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     Expanded(child: Text(_line(s, pace))),
+                    SessionCheckbox(
+                      session: s,
+                      checked: view.isDone(s),
+                      onChanged: () => ref
+                          .read(trainingPlanActionsProvider)
+                          .toggleDone(s, view),
+                    ),
                   ],
                 ),
               ),

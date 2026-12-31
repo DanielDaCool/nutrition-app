@@ -117,10 +117,13 @@ Future<bool> runNotifyCheck(
           start: w.startTime,
           end: w.endTime,
           distanceKm: w.distanceKm,
+          activityType: w.activityType,
         ),
     ];
     final done = dayDoneFor(today, acts, works);
-    if (sessions.isNotEmpty && sessions.every((s) => sessionDone(s, done))) {
+    final manual = await readSessionOverrides(db);
+    if (sessions.isNotEmpty &&
+        sessions.every((s) => manual[s.id] ?? sessionDone(s, done))) {
       return false;
     }
     final settings = await readTrainingSettings(db);

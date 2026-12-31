@@ -92,6 +92,11 @@ final trainingSettingsProvider = StreamProvider<TrainingSettings>(
   (ref) => watchTrainingSettings(ref.watch(databaseProvider)),
 );
 
+/// Checkboxes set by hand, by session id (true = checked, false = unchecked).
+final sessionOverridesProvider = StreamProvider<Map<String, bool>>(
+  (ref) => watchSessionOverrides(ref.watch(databaseProvider)),
+);
+
 final trainingOverridesProvider = StreamProvider<List<DayOverride>>(
   (ref) => watchOverrides(ref.watch(databaseProvider)),
 );
@@ -135,6 +140,19 @@ final recentTrainingActivitiesProvider = StreamProvider<List<TrainingActivity>>(
 );
 
 final _runTitle = RegExp(r'run|jog', caseSensitive: false);
+final _strengthType = RegExp(
+  r'^(STRENGTH_TRAINING|WEIGHTLIFTING|CALISTHENICS)$',
+);
+final _strengthTitle = RegExp(
+  r'strength|weight|lift|gym|hevy',
+  caseSensitive: false,
+);
+
+/// Whether a Health Connect workout is a lift: a strength exercise type, or
+/// a title that says so. HIIT, walks, yoga and bike rides are not.
+bool isStrengthWorkout(String title, [String? activityType]) =>
+    (activityType != null && _strengthType.hasMatch(activityType)) ||
+    _strengthTitle.hasMatch(title);
 
 /// Whether a Health Connect workout is a run (its title or exercise type).
 bool isRunWorkout(String title, [String? activityType]) =>
@@ -229,8 +247,9 @@ bool runCountsAsPlanned(MergedRun r) {
 ///   recorded it ([runCountsAsPlanned]). A run recorded in both Strava and
 ///   Health Connect is one run (Strava's copy wins), so a short Strava run
 ///   is not rescued by its distance-less Health Connect twin.
-/// - A lift activity or any other Health Connect workout means the lift is
-///   done.
+/// - A lift activity (Strava) or a Health Connect strength workout (see
+///   [isStrengthWorkout]) means the lift is done. Walks, yoga, bike rides and
+///   manually logged exercises do not.
 DayDone dayDoneFor(
   String dayKey,
   List<TrainingActivity> activities,
@@ -267,7 +286,7 @@ DayDone dayDoneFor(
           source: RunSource.healthConnect,
         ),
       );
-    } else {
+    } else if (!w.isManual && isStrengthWorkout(w.title, w.activityType)) {
       lift = true;
     }
   }
@@ -310,6 +329,7 @@ class TrainingView {
     required this.week,
     required this.nextWeek,
     required this.done,
+    this.manual = const {},
     required this.doneKm,
     required this.upcoming,
     required this.newWarnings,
@@ -324,6 +344,9 @@ class TrainingView {
   /// Done status per day key, current and next week.
   final Map<String, DayDone> done;
 
+  /// Checkboxes set by hand, by [PlannedSession.id]; they beat [done].
+  final Map<String, bool> manual;
+
   /// Run km logged this week.
   final double doneKm;
 
@@ -335,8 +358,12 @@ class TrainingView {
   final List<PlanWarning> newWarnings;
   final List<PlanWarning> regularWarnings;
 
-  bool isDone(PlannedSession s) =>
+  /// What the workouts say, ignoring the hand-set checkbox.
+  bool autoDone(PlannedSession s) =>
       sessionDone(s, done[s.dayKey] ?? const DayDone());
+
+  /// What the checkbox shows: the hand-set value, else [autoDone].
+  bool isDone(PlannedSession s) => manual[s.id] ?? autoDone(s);
 }
 
 final trainingViewProvider = Provider<AsyncValue<TrainingView>>((ref) {
@@ -344,6 +371,7 @@ final trainingViewProvider = Provider<AsyncValue<TrainingView>>((ref) {
   final config = ref.watch(trainingConfigProvider);
   final settings = ref.watch(trainingSettingsProvider);
   final overrides = ref.watch(trainingOverridesProvider);
+  final manual = ref.watch(sessionOverridesProvider).value ?? const {};
   final weekStart = weekStartOf(today);
   final nextStart = addDays(weekStart, 7);
   final end = addDays(nextStart, 6);
@@ -399,7 +427,7 @@ final trainingViewProvider = Provider<AsyncValue<TrainingView>>((ref) {
       for (final d in p.days)
         if (d.dayKey.compareTo(today) >= 0)
           for (final s in d.sessions)
-            if (!sessionDone(s, done[d.dayKey]!)) s,
+            if (!(manual[s.id] ?? sessionDone(s, done[d.dayKey]!))) s,
   ];
 
   // Warnings the regular week itself already has are not news every week.
@@ -420,6 +448,7 @@ final trainingViewProvider = Provider<AsyncValue<TrainingView>>((ref) {
       week: week,
       nextWeek: next,
       done: done,
+      manual: manual,
       doneKm: doneKm,
       upcoming: upcoming,
       newWarnings: fresh,
@@ -495,6 +524,15 @@ class TrainingPlanActions {
     await swapDays(_db, plannedDayKey, withDayKey, _now);
     await _changed();
   }
+
+  /// A tap on a session's checkbox (see [toggleSessionDone]).
+  Future<void> toggleDone(PlannedSession s, TrainingView view) =>
+      toggleSessionDone(
+        _db,
+        s.id,
+        effective: view.isDone(s),
+        auto: view.autoDone(s),
+      );
 
   Future<void> undo(String plannedDayKey) async {
     await clearOverride(_db, plannedDayKey);

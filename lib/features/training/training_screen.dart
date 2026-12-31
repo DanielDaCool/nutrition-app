@@ -12,6 +12,7 @@ import 'pace_logic.dart';
 import 'plan_logic.dart';
 import 'plan_providers.dart';
 import 'training_kinds.dart';
+import 'widgets/session_checkbox.dart';
 
 String _dayLabel(String dayKey) =>
     DateFormat('EEE d MMM').format(startOfDay(dayKey));
@@ -156,6 +157,8 @@ class _WeekCard extends ConsumerWidget {
                 onTap: (s) => _sessionActions(context, ref, view, s),
                 onUndo: (s) =>
                     ref.read(trainingPlanActionsProvider).undo(s.plannedDayKey),
+                onCheck: (s) =>
+                    ref.read(trainingPlanActionsProvider).toggleDone(s, view),
               ),
             ],
             if (!view.week.inPlan)
@@ -181,6 +184,7 @@ class _DayRow extends StatelessWidget {
     required this.pace,
     required this.onTap,
     required this.onUndo,
+    required this.onCheck,
   });
 
   final DayPlan day;
@@ -189,6 +193,7 @@ class _DayRow extends StatelessWidget {
   final EasyPace pace;
   final void Function(PlannedSession) onTap;
   final void Function(PlannedSession) onUndo;
+  final void Function(PlannedSession) onCheck;
 
   @override
   Widget build(BuildContext context) {
@@ -227,6 +232,9 @@ class _DayRow extends StatelessWidget {
                             view.isDone(s)
                                 ? Icons.check_circle
                                 : Icons.radio_button_unchecked,
+                            key: Key(
+                              view.isDone(s) ? 'sessionDone' : 'sessionTodo',
+                            ),
                             size: 20,
                             color: view.isDone(s)
                                 ? theme.colorScheme.primary
@@ -241,6 +249,11 @@ class _DayRow extends StatelessWidget {
                                             '${_dayLabel(s.plannedDayKey)}'
                                       : ''),
                             ),
+                          ),
+                          SessionCheckbox(
+                            session: s,
+                            checked: view.isDone(s),
+                            onChanged: () => onCheck(s),
                           ),
                         ],
                       ),
@@ -380,10 +393,27 @@ class _UpcomingCard extends ConsumerWidget {
             for (final s in next)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text(
-                  '${_dayLabel(s.dayKey)}: ${s.heading}'
-                  '${s.item.time == null ? '' : ' at ${s.item.time}'}'
-                  '${paceLineFor(s, pace) == null ? '' : '\n${paceLineFor(s, pace)}'}',
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          '${_dayLabel(s.dayKey)}: ${s.heading}'
+                          '${s.item.time == null ? '' : ' at ${s.item.time}'}'
+                          '${paceLineFor(s, pace) == null ? '' : '\n${paceLineFor(s, pace)}'}',
+                        ),
+                      ),
+                    ),
+                    SessionCheckbox(
+                      session: s,
+                      checked: view.isDone(s),
+                      onChanged: () => ref
+                          .read(trainingPlanActionsProvider)
+                          .toggleDone(s, view),
+                    ),
+                  ],
                 ),
               ),
           ],
