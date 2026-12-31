@@ -41,12 +41,15 @@ void main() {
 
   final wed = DateTime(2027, 1, 6, 9); // long run day, week 2
 
-  testWidgets('shows the long run with its time', (tester) async {
+  testWidgets('shows the long run, pace and no time', (tester) async {
     await tester.pumpWidget(app(db, wed));
     await settle(tester);
     expect(find.byKey(const Key('todayWorkoutCard')), findsOneWidget);
     expect(find.textContaining('Long run'), findsOneWidget);
-    expect(find.textContaining('18:30'), findsOneWidget);
+    expect(find.textContaining('km zone 2'), findsOneWidget);
+    expect(find.textContaining('18:30'), findsNothing);
+    expect(find.textContaining('null'), findsNothing);
+    expect(find.textContaining('(starting guess)'), findsOneWidget);
     expect(find.byKey(const Key('sessionTodo')), findsOneWidget);
   });
 

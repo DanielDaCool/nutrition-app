@@ -55,6 +55,11 @@ class StravaSync {
   /// How far back the very first sync looks.
   final int firstSyncDays;
 
+  /// Each sync re-lists this many days before the newest one it has seen, so a
+  /// run that reaches Strava late (watch synced days later) is still picked up.
+  /// Activities already stored are skipped, so the overlap only costs list calls.
+  static const syncOverlapDays = 14;
+
   /// Activities per list request, and how many pages one sync reads.
   static const listPageSize = 100;
   static const maxListPages = 5;
@@ -146,7 +151,7 @@ class StravaSync {
     );
     final after = through == null
         ? started.subtract(Duration(days: firstSyncDays))
-        : through.subtract(const Duration(days: 2));
+        : through.subtract(const Duration(days: syncOverlapDays));
 
     final listed = <Map<String, dynamic>>[];
     for (var page = 1; page <= maxListPages; page++) {

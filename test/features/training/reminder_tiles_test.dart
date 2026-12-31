@@ -5,7 +5,9 @@ import 'package:nutrition_app/app/providers.dart';
 import 'package:nutrition_app/core/app_features.dart';
 import 'package:nutrition_app/data/db/database.dart';
 import 'package:nutrition_app/features/training/calendar_sync.dart';
+import 'package:nutrition_app/features/training/plan_logic.dart';
 import 'package:nutrition_app/features/training/plan_providers.dart';
+import 'package:nutrition_app/features/training/plan_repository.dart';
 import 'package:nutrition_app/features/training/training_kinds.dart';
 import 'package:nutrition_app/features/training/training_repository.dart';
 import 'package:nutrition_app/features/training/widgets/training_settings_section.dart';
@@ -92,6 +94,15 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final cal = FakeCalendar();
+    // Runs have no time, so events come from a timed lift.
+    await writeRegularWeek(
+      db,
+      today: '2000-01-01',
+      week: const RegularWeek({
+        3: [WeekItem.lift('Legs', time: '18:30')],
+      }),
+      lifts: ['Legs'],
+    );
     await tester.pumpWidget(app(db, calendar: cal));
     await settle(tester);
     await tester.ensureVisible(find.byKey(const Key('calendarTile')));

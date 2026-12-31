@@ -87,7 +87,7 @@ void main() {
     expect(find.text('Running: 4.2 of 11.0 km'), findsOneWidget);
     expect(find.byKey(const Key('weekView')), findsOneWidget);
     expect(find.byKey(const Key('day-2027-01-06')), findsOneWidget);
-    expect(find.textContaining('Long run 6.5 km 18:30'), findsWidgets);
+    expect(find.textContaining('Long run 6.5 km zone 2'), findsWidgets);
     expect(find.byIcon(Icons.check_circle), findsOneWidget); // Monday's lift
     expect(
       find.descendant(
@@ -107,7 +107,7 @@ void main() {
     var changes = 0;
     await tester.pumpWidget(app(db, hooks: [() async => changes++]));
     await settle(tester);
-    final wed = find.byKey(const Key('session-2027-01-06|Long run|18:30'));
+    final wed = find.byKey(const Key('session-2027-01-06|Long run|'));
 
     await tester.tap(wed);
     await tester.pump();
@@ -118,14 +118,12 @@ void main() {
     expect(wed, findsNothing);
     expect(changes, 1);
 
-    await tester.tap(find.byKey(const Key('undo-2027-01-06|Long run|18:30')));
+    await tester.tap(find.byKey(const Key('undo-2027-01-06|Long run|')));
     await settle(tester);
     expect(find.textContaining('Skipped'), findsNothing);
     expect(changes, 2);
 
-    await tester.tap(
-      find.byKey(const Key('session-2027-01-06|Long run|18:30')),
-    );
+    await tester.tap(find.byKey(const Key('session-2027-01-06|Long run|')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const Key('actionMove')));
@@ -138,16 +136,14 @@ void main() {
     // (long run Thu, run 2 Fri) show up as a new warning
     expect(find.textContaining('consecutive days'), findsOneWidget);
 
-    await tester.tap(
-      find.byKey(const Key('session-2027-01-06|Long run|18:30')),
-    );
+    await tester.tap(find.byKey(const Key('session-2027-01-06|Long run|')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const Key('actionUndo')));
     await settle(tester);
     expect(find.textContaining('moved from'), findsNothing);
 
-    final fri = find.byKey(const Key('session-2027-01-08|Run 2|17:30'));
+    final fri = find.byKey(const Key('session-2027-01-08|Short run|'));
     await tester.tap(fri);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -162,7 +158,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('day-2027-01-09')),
-        matching: find.textContaining('Run 2'),
+        matching: find.textContaining('Short run'),
       ),
       findsOneWidget,
     );
@@ -225,8 +221,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Edit week'), findsWidgets);
       expect(find.text('Legs'), findsWidgets);
-      expect(find.text('18:30'), findsOneWidget);
-      expect(find.text('17:30'), findsOneWidget);
+      // Runs have no time chip; lifts keep theirs.
+      expect(find.text('18:30'), findsNothing);
+      expect(find.text('17:30'), findsNothing);
+      expect(find.byKey(const Key('time-3-0')), findsNothing);
+      expect(find.byKey(const Key('time-5-0')), findsNothing);
+      expect(find.byKey(const Key('time-7-0')), findsOneWidget);
       expect(find.byKey(const Key('saveWeek')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
@@ -252,7 +252,7 @@ void main() {
       // Wed long run + Thu... put Thursday on Run 2 for the consecutive warning
       // (Run 2 is on Friday by default and can only be on one day: move it.)
       await pick(tester, 'dropdown-5-0', 'Rest');
-      await pick(tester, 'dropdown-4-0', 'Run 2');
+      await pick(tester, 'dropdown-4-0', 'Short run');
       expect(find.textContaining('consecutive days'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('saveWeek')));
@@ -286,7 +286,7 @@ void main() {
       tall(tester);
       await tester.pumpWidget(app(db, home: const EditWeekScreen()));
       await settle(tester);
-      await pick(tester, 'dropdown-6-0', 'Run 2');
+      await pick(tester, 'dropdown-6-0', 'Short run');
       expect(find.textContaining('day before legs'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });

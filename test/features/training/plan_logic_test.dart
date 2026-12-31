@@ -113,12 +113,13 @@ void main() {
   });
 
   group('run types', () {
-    test('easy only: strides on run 2 from week 2, never faster', () {
+    test('easy only: plain easy short runs, no strides, never faster', () {
       final t = weekTargets(const PlanConfig(startKm: 10));
       expect(t[0].run2.type, RunType.easy);
-      expect(t[1].run2.type, RunType.strides);
-      expect(t[1].run2.strides, inInclusiveRange(4, 6));
-      expect(t[10].run2.strides, inInclusiveRange(4, 6));
+      expect(t[1].run2.type, RunType.easy);
+      expect(t[1].run2.strides, isNull);
+      expect(t[1].run2.description, 'Zone 2 (easy, you can talk)');
+      expect(t[10].run2.type, RunType.easy);
       expect(
         t.any(
           (x) =>
@@ -142,7 +143,7 @@ void main() {
         }
         expect(t[6].run2.type, RunType.intervals);
         expect(t[6].run2.description, contains('6 x 400 m'));
-        expect(t[7].run2.type, RunType.strides); // lighter week 8
+        expect(t[7].run2.type, RunType.easy); // lighter week 8
         expect(t[8].run2.type, RunType.tempo);
         expect(t[9].run2.type, RunType.intervals);
         expect(t[9].run2.description, contains('5 x 800 m'));
@@ -186,7 +187,10 @@ void main() {
       expect(p.days.map((d) => d.dayKey).first, '2026-12-27');
       expect(p.days[0].sessions.single.title, 'Legs');
       expect(p.days[3].sessions.single.title, 'Long run');
-      expect(p.days[3].sessions.single.item.time, '18:30');
+      expect(p.days[3].sessions.single.item.time, isNull);
+      expect(p.days[3].sessions.single.heading, 'Long run 6 km zone 2');
+      expect(p.days[5].sessions.single.heading, 'Short run 4 km zone 2');
+      expect(p.days[5].sessions.single.title, 'Short run');
       expect(p.days[5].sessions.single.run!.type, RunType.easy);
       expect(p.targetKm, 6 + 4);
       // the default week really has something on all seven days
@@ -309,13 +313,10 @@ void main() {
 
     test('a day can hold a lift and a run', () {
       const week = RegularWeek({
-        3: [
-          WeekItem.longRun(time: '18:30'),
-          WeekItem.lift('Legs', time: '08:00'),
-        ],
+        3: [WeekItem.longRun(), WeekItem.lift('Legs', time: '08:00')],
       });
       final p = plan('2026-12-27', week: week);
-      expect(p.days[3].sessions.map((s) => s.item.time), ['08:00', '18:30']);
+      expect(p.days[3].sessions.map((s) => s.item.time), ['08:00', null]);
     });
   });
 
@@ -371,5 +372,55 @@ void main() {
     expect(sessionDone(lift, const DayDone(run: true)), isFalse);
     expect(formatKm(7), '7 km');
     expect(formatKm(7.5), '7.5 km');
+  });
+
+  group('runs have no time', () {
+    test('6 km start: Long run 3.5 km zone 2, Short run 3 km zone 2', () {
+      final t = weekTargets(const PlanConfig()).first;
+      final long = PlannedSession(
+        dayKey: 'a',
+        plannedDayKey: 'a',
+        item: const WeekItem.longRun(),
+        run: t.longRun,
+      );
+      final short = PlannedSession(
+        dayKey: 'b',
+        plannedDayKey: 'b',
+        item: const WeekItem.run2(),
+        run: t.run2,
+      );
+      expect(long.heading, 'Long run 3.5 km zone 2');
+      expect(short.heading, 'Short run 3 km zone 2');
+    });
+
+    test('default week has no run times', () {
+      for (final d in weekdaysSunFirst) {
+        for (final i in defaultRegularWeek.itemsOn(d)) {
+          if (i.isRun) expect(i.time, isNull);
+        }
+      }
+      expect(const WeekItem.run2().label, 'Short run');
+    });
+
+    test('an old stored week with a time on a run loads without it', () {
+      const old =
+          '{"v":1,"lifts":["Legs"],"versions":[{"from":"0000-00-00","days":'
+          '{"3":[{"k":"long","t":"18:30"}],"5":[{"k":"run2","t":"17:30"}],'
+          '"7":[{"k":"lift","n":"Legs","t":"08:00"}]}}]}';
+      final week = RegularWeekHistory.parse(old).weekFor('2027-01-06');
+      expect(week.rowsOn(3).single, const WeekItem.longRun());
+      expect(week.rowsOn(5).single, const WeekItem.run2());
+      expect(week.rowsOn(3).single.time, isNull);
+      expect(week.rowsOn(7).single.time, '08:00');
+    });
+
+    test('toJson never writes a time for a run', () {
+      const week = RegularWeek({
+        3: [WeekItem(WeekItemKind.longRun, time: '18:30')],
+      });
+      expect(week.toJson()['3'], [
+        {'k': 'long'},
+      ]);
+    });
   });
 }
