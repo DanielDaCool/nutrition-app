@@ -166,8 +166,21 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('past days are not tappable', (tester) async {
+  testWidgets('a done session of a past day is not tappable', (tester) async {
     tall(tester);
+    await db
+        .into(db.trainingActivities)
+        .insert(
+          TrainingActivitiesCompanion.insert(
+            id: const Value(1),
+            dayKey: '2027-01-04',
+            startTime: DateTime(2027, 1, 4, 10),
+            kind: 1,
+            name: 'Lift',
+            movingSeconds: 3600,
+            syncedAt: _now,
+          ),
+        );
     await tester.pumpWidget(app(db));
     await settle(tester);
     await tester.tap(
@@ -176,6 +189,43 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const Key('actionSkip')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a missed session of a past day can be moved to next week', (
+    tester,
+  ) async {
+    tall(tester);
+    await tester.pumpWidget(app(db));
+    await settle(tester);
+    // Monday 4 Jan was missed (nothing recorded).
+    await tester.tap(
+      find.byKey(const Key('session-2027-01-04|Shoulders + arms|')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('actionSwap')), findsNothing);
+    await tester.tap(find.byKey(const Key('actionMove')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('target-2027-01-06')), findsOneWidget);
+    expect(find.byKey(const Key('target-2027-01-05')), findsNothing);
+    await tester.dragUntilVisible(
+      find.byKey(const Key('target-2027-01-12')),
+      find.byType(SimpleDialog),
+      const Offset(0, -100),
+    );
+    await tester.tap(find.byKey(const Key('target-2027-01-12')));
+    await settle(tester);
+    final o = await readOverrides(db);
+    expect(o.single.dayKey, '2027-01-04');
+    expect(o.single.kind, OverrideKind.move);
+    expect(o.single.newDayKey, '2027-01-12');
+    expect(
+      find.byKey(const Key('session-2027-01-04|Shoulders + arms|')),
+      findsNothing,
+      reason: 'it left this week',
+    );
     await tester.pumpWidget(const SizedBox());
   });
 

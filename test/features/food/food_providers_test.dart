@@ -57,7 +57,7 @@ void main() {
       dayKey: '2026-09-25',
       meal: Meal.dinner,
       foodId: food.id,
-      grams: 200,
+      grams: 800,
     );
     await repo.setFullyLogged('2026-09-25', true);
 
@@ -65,8 +65,8 @@ void main() {
       dayIntakeProvider('2026-09-25'),
       (d) => d.fullyLogged && d.total.kcal > 0,
     );
-    expect(d.total.kcal, closeTo(260, 1e-9));
-    expect(d.byMeal[Meal.dinner]!.proteinG, closeTo(5.4, 1e-9));
+    expect(d.total.kcal, closeTo(1040, 1e-9));
+    expect(d.byMeal[Meal.dinner]!.proteinG, closeTo(21.6, 1e-9));
     sub.close();
   });
 

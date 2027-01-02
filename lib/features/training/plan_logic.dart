@@ -64,6 +64,31 @@ class RunPlan {
   final int? strides;
 }
 
+/// The start km and end date that applied from one week on.
+class PlanParams {
+  const PlanParams(this.from, this.startKm, this.endDayKey);
+
+  /// Sunday of the first week these values apply to ('0000-00-00' = always).
+  final String from;
+  final double startKm;
+  final String endDayKey;
+
+  Map<String, Object?> toJson() => {
+    'from': from,
+    'km': startKm,
+    'end': endDayKey,
+  };
+
+  static PlanParams? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final from = j['from'];
+    final km = j['km'];
+    final end = j['end'];
+    if (from is! String || km is! num || end is! String) return null;
+    return PlanParams(from, km.toDouble(), end);
+  }
+}
+
 class PlanConfig {
   const PlanConfig({
     this.startKm = defaultStartKm,
@@ -71,10 +96,29 @@ class PlanConfig {
     this.style = PlanStyle.easyOnly,
     this.timeTrial = true,
     this.startDayKey = planStartDayKey,
+    this.history = const [],
   });
 
+  /// The current start km and end date.
   final double startKm;
   final String endDayKey;
+
+  /// Earlier start km / end dates, oldest first: a week that started before a
+  /// change keeps the values it was planned with. Empty = the current values
+  /// apply to every week.
+  final List<PlanParams> history;
+
+  /// The start km and end date that apply to the week starting [weekStart].
+  PlanParams paramsAt(String weekStart) {
+    var found = PlanParams('0000-00-00', startKm, endDayKey);
+    if (history.isEmpty) return found;
+    found = history.first;
+    for (final p in history) {
+      if (p.from.compareTo(weekStart) <= 0) found = p;
+    }
+    return found;
+  }
+
   final PlanStyle style;
   final bool timeTrial;
   final String startDayKey;
@@ -127,10 +171,18 @@ const _intervalSets = ['6 x 400 m', '5 x 800 m', '4 x 1 km'];
 List<WeekTarget> weekTargets(PlanConfig c) {
   final n = c.numWeeks;
   final out = <WeekTarget>[];
-  var base = c.startKm.clamp(0, maxWeeklyKm).toDouble();
+  var base = 0.0;
+  double? prevStartKm;
   var fasterIndex = 0;
   for (var w = 1; w <= n; w++) {
-    final last = w == n;
+    // A week that started before a change keeps the start km and end date it
+    // was planned with; a changed start km starts a new base that week.
+    final p = c.paramsAt(addDays(c.startDayKey, 7 * (w - 1)));
+    final reset = prevStartKm != p.startKm;
+    prevStartKm = p.startKm;
+    if (reset) base = p.startKm.clamp(0, maxWeeklyKm).toDouble();
+    final d = daysBetween(c.startDayKey, p.endDayKey);
+    final last = w == (d < 0 ? 1 : d ~/ 7 + 1);
     final lighter = !last && lighterWeeks.contains(w);
     double km;
     if (last) {
@@ -138,12 +190,12 @@ List<WeekTarget> weekTargets(PlanConfig c) {
     } else if (lighter) {
       km = base * 0.75;
     } else {
-      if (w > 1) base = (base * 1.1).clamp(0, maxWeeklyKm).toDouble();
+      if (!reset) base = (base * 1.1).clamp(0, maxWeeklyKm).toDouble();
       km = base;
     }
     var longKm = roundHalf(km * 0.6);
     var run2Km = roundHalf(km * 0.4);
-    if (c.startKm >= 2 * minRunKm) {
+    if (p.startKm >= 2 * minRunKm) {
       if (longKm < minRunKm) longKm = minRunKm;
       if (run2Km < minRunKm) run2Km = minRunKm;
     }
@@ -311,29 +363,41 @@ WeekPlan buildWeekPlan({
 }) {
   final weekNumber = config.weekNumberOf(weekStart);
   final targets = weekTargets(config);
-  final target = weekNumber >= 1 && weekNumber <= targets.length
-      ? targets[weekNumber - 1]
-      : null;
+  WeekTarget? targetOf(int week) =>
+      week >= 1 && week <= targets.length ? targets[week - 1] : null;
+  final target = targetOf(weekNumber);
   final dayKeys = [for (var i = 0; i < 7; i++) addDays(weekStart, i)];
 
-  final planned = <String, List<PlannedSession>>{};
-  var targetKm = 0.0;
-  for (final d in dayKeys) {
+  // What the regular week has on any day (of this or another week).
+  List<PlannedSession> plannedOn(String d) {
+    final t = targetOf(config.weekNumberOf(d));
+    if (t == null || !config.inPlan(d)) return const [];
     final list = <PlannedSession>[];
-    if (target != null && config.inPlan(d)) {
-      final weekday = startOfDay(d).weekday;
-      for (final item in regularFor(d).itemsOn(weekday)) {
-        RunPlan? run;
-        if (item.kind == WeekItemKind.longRun) run = target.longRun;
-        if (item.kind == WeekItemKind.run2) run = target.run2;
-        if (run != null) targetKm += run.distanceKm;
-        list.add(
-          PlannedSession(dayKey: d, plannedDayKey: d, item: item, run: run),
-        );
-      }
+    for (final item in regularFor(d).itemsOn(startOfDay(d).weekday)) {
+      RunPlan? run;
+      if (item.kind == WeekItemKind.longRun) run = t.longRun;
+      if (item.kind == WeekItemKind.run2) run = t.run2;
+      list.add(
+        PlannedSession(dayKey: d, plannedDayKey: d, item: item, run: run),
+      );
     }
-    planned[d] = list;
+    return list;
   }
+
+  final planned = {for (final d in dayKeys) d: plannedOn(d)};
+  var targetKm = 0.0;
+  for (final list in planned.values) {
+    for (final s in list) {
+      targetKm += s.run?.distanceKm ?? 0;
+    }
+  }
+
+  PlannedSession movedTo(PlannedSession s, String to) => PlannedSession(
+    dayKey: to,
+    plannedDayKey: s.plannedDayKey,
+    item: s.item,
+    run: s.run,
+  );
 
   final byDay = {for (final o in overrides) o.dayKey: o};
   final out = {for (final d in dayKeys) d: <PlannedSession>[]};
@@ -341,22 +405,25 @@ WeekPlan buildWeekPlan({
   for (final d in dayKeys) {
     final o = byDay[d];
     final to = o?.newDayKey;
-    if (o == null || (o.kind != OverrideKind.skip && !out.containsKey(to))) {
+    if (o == null || (o.kind == OverrideKind.swap && !out.containsKey(to))) {
       out[d]!.addAll(planned[d]!);
     } else if (o.kind == OverrideKind.skip) {
       skipped[d] = planned[d]!;
-    } else {
-      for (final s in planned[d]!) {
-        out[to]!.add(
-          PlannedSession(
-            dayKey: to!,
-            plannedDayKey: s.plannedDayKey,
-            item: s.item,
-            run: s.run,
-          ),
-        );
-      }
+    } else if (to == null) {
+      out[d]!.addAll(planned[d]!);
+    } else if (out.containsKey(to)) {
+      out[to]!.addAll([for (final s in planned[d]!) movedTo(s, to)]);
     }
+    // A move to a day of another week shows in that week (see below).
+  }
+  // Sessions moved here from a day of another week.
+  for (final o in overrides) {
+    final to = o.newDayKey;
+    if (o.kind != OverrideKind.move || to == null || !out.containsKey(to)) {
+      continue;
+    }
+    if (out.containsKey(o.dayKey)) continue;
+    out[to]!.addAll([for (final s in plannedOn(o.dayKey)) movedTo(s, to)]);
   }
   for (final d in dayKeys) {
     out[d]!.sort(
@@ -406,6 +473,17 @@ class DayDone {
 /// Run on that day => run done; lift activity or workout => lift done.
 bool sessionDone(PlannedSession s, DayDone done) =>
     s.isRun ? done.run : done.lift;
+
+/// The shortest planned run among [sessions] (null when none has one). A day
+/// with two runs counts a run for the smaller one.
+double? plannedRunKmOf(Iterable<PlannedSession> sessions) {
+  double? best;
+  for (final s in sessions) {
+    final km = s.run?.distanceKm;
+    if (km != null && (best == null || km < best)) best = km;
+  }
+  return best;
+}
 
 /// "7 km", "7.5 km".
 String formatKm(double km) {

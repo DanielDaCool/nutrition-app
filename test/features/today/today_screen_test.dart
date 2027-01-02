@@ -8,6 +8,7 @@ import 'package:nutrition_app/data/db/database.dart';
 import 'package:nutrition_app/domain/models.dart';
 import 'package:nutrition_app/features/activity/widgets/activity_card.dart';
 import 'package:nutrition_app/features/dashboard/dashboard_providers.dart';
+import 'package:nutrition_app/features/food/data/food_repository.dart';
 import 'package:nutrition_app/features/food/food_providers.dart';
 import 'package:nutrition_app/features/food/widgets/meals_section.dart';
 import 'package:nutrition_app/features/targets/targets_providers.dart';
@@ -433,6 +434,23 @@ void main() {
     testWidgets('shows after 19:00, Mark complete saves and Undo restores', (
       tester,
     ) async {
+      // The repository checks what is really logged (not the overridden
+      // intake stream), so put 1800 kcal in the database too.
+      await tester.runAsync(() async {
+        final repo = FoodRepository(db, () => evening);
+        final food = await repo.createCustom(
+          const CustomFoodInput(
+            name: 'Test meal',
+            per100g: Macros(kcal: 100, proteinG: 0, fatG: 0, carbsG: 0),
+          ),
+        );
+        await repo.logFood(
+          dayKey: '2026-09-25',
+          meal: Meal.dinner,
+          foodId: food.id,
+          grams: 1800,
+        );
+      });
       await pumpToday(
         tester,
         targets: targets,

@@ -32,6 +32,32 @@ void main() {
     expect(d.run, isFalse);
   });
 
+  group('short planned runs', () {
+    bool run(double km, double? planned) => dayDoneFor(
+      '2027-01-06',
+      [act(0, km)],
+      const [],
+      plannedRunKm: planned,
+    ).run;
+
+    test('a 2.5 km plan counts from 2.25 km, a 1.5 km plan from 1.35 km', () {
+      expect(run(2.3, 2.5), isTrue);
+      expect(run(2.2, 2.5), isFalse);
+      expect(run(1.4, 1.5), isTrue);
+      expect(run(1.3, 1.5), isFalse);
+    });
+    test('a 3 km plan (or none) still needs 2.7 km', () {
+      expect(run(1.4, 3), isFalse);
+      expect(run(2.6, 3), isFalse);
+      expect(run(2.7, 3), isTrue);
+      expect(run(2.6, null), isFalse);
+      expect(run(2.7, null), isTrue);
+    });
+    test('a longer plan does not raise the bar', () {
+      expect(run(2.7, 6.5), isTrue);
+    });
+  });
+
   WorkoutSummary hc(String title, int minutes) => WorkoutSummary(
     id: 'w',
     title: title,

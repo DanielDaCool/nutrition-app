@@ -40,6 +40,12 @@ class TrainingKeys {
   /// Typed start km. Absent = last full week before week 1 from Strava, or 10.
   static const startKm = 'training.startKm';
 
+  /// JSON list of {from, km, end}, oldest first: the start km and end date
+  /// that applied from a week (its Sunday) on, so a change leaves the weeks
+  /// that already started as they were. Absent = the current values apply to
+  /// every week.
+  static const planParamsHistory = 'training.planParamsHistory';
+
   /// "HH:mm" of the daily session notification. Absent = 07:00.
   static const notifyTime = 'training.notifyTime';
 
