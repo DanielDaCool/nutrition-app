@@ -31,6 +31,10 @@ const kTrendWarmupDays = 30;
 /// attempted at all.
 const int kMinLoggedDays = 7;
 
+/// A day marked fully logged with less than this many kcal is treated as not
+/// logged (a forgotten or empty day, not real intake).
+const double kMinLoggedDayKcal = 800;
+
 /// Fully-logged days at which the measured estimate gets full weight in the
 /// blend with the formula.
 const int kFullLoggedDays = 18;
@@ -691,7 +695,9 @@ Recommendation recommend(EngineInput input) {
     d = addDays(d, 1)
   ) {
     final log = input.intake[d];
-    if (log != null && log.fullyLogged) loggedKcal.add(log.kcal);
+    if (log != null && log.fullyLogged && log.kcal >= kMinLoggedDayKcal) {
+      loggedKcal.add(log.kcal);
+    }
   }
   final n = loggedKcal.length;
   final weighInsInWindow = weighIns.keys

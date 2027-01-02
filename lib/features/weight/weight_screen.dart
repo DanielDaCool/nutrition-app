@@ -120,7 +120,10 @@ class WeightScreen extends ConsumerWidget {
       ),
       _ when weighIns.hasError || trend.hasError => _LoadError(
         error: weighIns.error ?? trend.error,
-        onRetry: () => ref.invalidate(weighInsProvider),
+        onRetry: () {
+          ref.invalidate(weighInsProvider);
+          ref.invalidate(weightTrendProvider);
+        },
       ),
       _ => const Center(child: CircularProgressIndicator()),
     };

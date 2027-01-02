@@ -193,7 +193,9 @@ void main() {
     await hcRun(db, 'hc2', DateTime(2027, 1, 4, 7), km: 3);
     final v = await settled<AsyncValue<TrainingView>>(
       trainingViewProvider,
-      (v) => v.hasValue,
+      // Wait for both run streams: the view can emit once with only one
+      // source loaded.
+      (v) => v.hasValue && (v.value!.doneKm - 8.2).abs() < 1e-9,
     );
     expect(v.value!.doneKm, closeTo(8.2, 1e-9));
   });

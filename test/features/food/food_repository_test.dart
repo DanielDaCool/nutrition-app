@@ -392,6 +392,30 @@ void main() {
       expect(await db.select(db.foodLogEntries).get(), hasLength(3));
     });
 
+    test('copyDay and copyMeal never copy a day onto itself', () async {
+      final a = await repo.createCustom(custom('A'));
+      await repo.logFood(
+        dayKey: '2026-09-25',
+        meal: Meal.lunch,
+        foodId: a.id,
+        grams: 50,
+      );
+      expect(
+        await repo.copyDay(fromDay: '2026-09-25', toDay: '2026-09-25'),
+        isEmpty,
+      );
+      expect(
+        await repo.copyMeal(
+          fromDay: '2026-09-25',
+          fromMeal: Meal.lunch,
+          toDay: '2026-09-25',
+          toMeal: Meal.lunch,
+        ),
+        isEmpty,
+      );
+      expect(await db.select(db.foodLogEntries).get(), hasLength(1));
+    });
+
     test('copyDay returns nothing when the source day is empty', () async {
       expect(
         await repo.copyDay(fromDay: '2026-09-24', toDay: '2026-09-25'),

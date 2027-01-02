@@ -254,6 +254,34 @@ void main() {
       }
     });
 
+    test('fully-logged days under $kMinLoggedDayKcal kcal are ignored', () {
+      final h = history(maintenanceKcal: 2500, intakeKcal: 2000);
+      final days = h.intake.keys.toList()..sort();
+      final empty = days.sublist(days.length - 5); // last 5 days eaten nothing
+      final withEmpty = {
+        ...h.intake,
+        for (final d in empty) d: const DayLog(kcal: 0, fullyLogged: true),
+      };
+      final notLogged = {
+        ...h.intake,
+        for (final d in empty) d: const DayLog(kcal: 0, fullyLogged: false),
+      };
+      Recommendation run(Map<String, DayLog> intake) => recommend(
+        EngineInput(
+          today: today,
+          profile: profile(),
+          weighIns: h.weighIns,
+          intake: intake,
+        ),
+      );
+      final a = run(withEmpty);
+      final b = run(notLogged);
+      expect(a.explanation.loggedDays, kWindowDays - 5);
+      expect(a.explanation.loggedDays, b.explanation.loggedDays);
+      expect(a.explanation.measuredKcal, b.explanation.measuredKcal);
+      expect(a.maintenanceKcal, b.maintenanceKcal);
+    });
+
     test('steady loss at known intake recovers maintenance (±50 kcal)', () {
       final h = history(maintenanceKcal: 2500, intakeKcal: 2000);
       final r = recommend(
@@ -357,9 +385,9 @@ void main() {
     });
 
     test('measured value is clamped to 0.6–1.6 × formula', () {
-      // Flat weight (maintenance == intake) but logging only 500 kcal/day:
+      // Flat weight (maintenance == intake) but logging only 800 kcal/day (the minimum a day counts):
       // way under what the flat trend implies, so it gets clamped.
-      final h = history(maintenanceKcal: 500, intakeKcal: 500);
+      final h = history(maintenanceKcal: 800, intakeKcal: 800);
       final r = recommend(
         EngineInput(
           today: today,
@@ -545,7 +573,7 @@ void main() {
     test('floor applies in maintenance mode too', () {
       // Female, 50 y, 155 cm, at goal (52 kg), sedentary: formula
       // maintenance ~1,290, BMR ~1,075, floor 1,200. Heavy under-logging
-      // (intake 700 with a stable weight) drags measured maintenance to the
+      // (intake 800 with a stable weight) drags measured maintenance to the
       // 0.6 x formula clamp (~775).
       final p = profile(
         sex: Sex.female,
@@ -554,7 +582,7 @@ void main() {
         activity: ActivityLevel.sedentary,
         goalWeightKg: 52,
       );
-      final h = history(maintenanceKcal: 700, intakeKcal: 700, startKg: 52);
+      final h = history(maintenanceKcal: 800, intakeKcal: 800, startKg: 52);
       final r = recommend(
         EngineInput(
           today: today,

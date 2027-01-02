@@ -7,7 +7,7 @@ Pure Dart in `lib/features/targets/engine/`. No Flutter or DB imports. All numbe
   goalDirection (lose/gain), weeklyRatePct (0.25% up to a body-fat-dependent cap — see §4 — which
   is at most 1.0% when losing or 0.5% when gaining), proteinPerKg (1.6–2.2), checkInWeekday.
 - Weigh-ins: `Map<dayKey, kg>`. Trend via `computeTrend()` (`lib/domain/trend.dart`, time-based EMA, alpha 0.1 per day: a weigh-in after a d-day gap moves the trend by 1 − 0.9^d, so 2–3 weigh-ins a week track the same trend as daily ones).
-- Intake per day with a `fullyLogged` flag. Only fully-logged days count.
+- Intake per day with a `fullyLogged` flag. Only fully-logged days count, and a fully-logged day under 800 kcal is ignored as not really logged.
 - Previous accepted target (may be null): its maintenance, and — decoded from its stored
   explanation, when readable — its phase-start day, weekly rate, formula, maintenance mode,
   and Kalman state (§3). A check-in "skip" row carries the kept target's explanation forward
