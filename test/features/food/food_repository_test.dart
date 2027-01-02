@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -484,7 +485,14 @@ void main() {
           foodId: food.id,
           grams: 10,
         );
-        await repo.setFullyLogged('2026-09-23', true);
+        await db
+            .into(db.dayStatuses)
+            .insert(
+              DayStatusesCompanion.insert(
+                dayKey: '2026-09-23',
+                fullyLogged: const Value(true),
+              ),
+            );
 
         final days = await repo.intakeRange('2026-09-22', '2026-09-25');
         expect(days.map((d) => d.dayKey), [
@@ -515,10 +523,44 @@ void main() {
     });
 
     test('setFullyLogged toggles one row per day', () async {
-      await repo.setFullyLogged('2026-09-25', true);
+      final food = await repo.upsertRemote(_oats);
+      await repo.logFood(
+        dayKey: '2026-09-25',
+        meal: Meal.breakfast,
+        foodId: food.id,
+        grams: 300,
+      );
+      expect(
+        await repo.setFullyLogged('2026-09-25', true),
+        SetFullyLoggedResult.saved,
+      );
       await repo.setFullyLogged('2026-09-25', false);
       final rows = await db.select(db.dayStatuses).get();
       expect(rows.single.fullyLogged, isFalse);
+    });
+
+    test('setFullyLogged(true) is refused under 800 kcal', () async {
+      expect(
+        await repo.setFullyLogged('2026-09-25', true),
+        SetFullyLoggedResult.tooLittleLogged,
+      );
+      final food = await repo.upsertRemote(_oats);
+      await repo.logFood(
+        dayKey: '2026-09-25',
+        meal: Meal.breakfast,
+        foodId: food.id,
+        grams: 100, // 389 kcal
+      );
+      expect(
+        await repo.setFullyLogged('2026-09-25', true),
+        SetFullyLoggedResult.tooLittleLogged,
+      );
+      expect(await db.select(db.dayStatuses).get(), isEmpty);
+      // Switching off is always allowed.
+      expect(
+        await repo.setFullyLogged('2026-09-25', false),
+        SetFullyLoggedResult.saved,
+      );
     });
 
     test('watchIntakeRange re-emits on entries and status changes', () async {
@@ -538,6 +580,13 @@ void main() {
       await pumpEventQueue();
       expect(seen.last.total.kcal, closeTo(389, 1e-9));
 
+      await repo.logFood(
+        dayKey: '2026-09-25',
+        meal: Meal.lunch,
+        foodId: food.id,
+        grams: 300,
+      );
+      await pumpEventQueue();
       await repo.setFullyLogged('2026-09-25', true);
       await pumpEventQueue();
       expect(seen.last.fullyLogged, isTrue);

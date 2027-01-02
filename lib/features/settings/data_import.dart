@@ -3,12 +3,18 @@
 // everything on this device. The one place that writes every table: a
 // restore has to, so it bypasses the per-feature table owners on purpose.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
 import 'data_export.dart';
+import '../../core/update_check_repository.dart' show updateCheckKeys;
 import '../../data/db/database.dart';
+import '../training/strava/strava_store.dart';
+import '../training/training_background.dart';
+import '../training/training_kinds.dart';
+import '../training/training_repository.dart';
 
 /// Why a file can't be imported. [message] is shown to the user as is.
 class ImportException implements Exception {
@@ -193,5 +199,57 @@ Future<void> restoreExport(AppDatabase db, ParsedExport export) {
         (b) => b.insertAll(table, [for (final r in rows) read(r)]),
       );
     }
+    // Device-local state that came along in the backup but describes the
+    // other phone: its update-check cache and "dismissed" flag.
+    await (db.delete(
+      db.keyValues,
+    )..where((k) => k.key.isIn(updateCheckKeys))).go();
   });
+}
+
+/// Housekeeping after [restoreExport] succeeded: a backup carries
+/// `training.stravaConnected` but never the tokens (they live in secure
+/// storage), so this drops the flag unless this phone really has tokens.
+/// Then it re-registers or cancels the hourly background sync to match the
+/// restored state, without waiting for the WorkManager round trip. Never
+/// throws.
+Future<void> afterRestore(
+  AppDatabase db, {
+  StravaStore? store,
+  BackgroundResync resync = syncBackgroundJobWithConnection,
+}) async {
+  try {
+    final connected =
+        await readTrainingKey(db, TrainingKeys.stravaConnected) == '1';
+    if (connected) {
+      var hasTokens = true;
+      try {
+        hasTokens = (await (store ?? SecureStravaStore()).tokens()) != null;
+      } catch (_) {
+        // Can't tell: keep the flag.
+      }
+      if (!hasTokens) await deleteTrainingKey(db, TrainingKeys.stravaConnected);
+    }
+    unawaited(_resyncBackgroundJob(resync, db, store));
+  } catch (_) {
+    // Best effort: the next app start runs the same check.
+  }
+}
+
+/// Re-registers or cancels the hourly training sync (see
+/// `syncBackgroundJobWithConnection`); a parameter so tests can skip the
+/// WorkManager plugin.
+typedef BackgroundResync = Future<void> Function(
+  AppDatabase db, {
+  StravaStore? store,
+});
+
+Future<void> _resyncBackgroundJob(
+  BackgroundResync resync,
+  AppDatabase db,
+  StravaStore? store,
+) async {
+  try {
+    await resync(db, store: store);
+  } catch (_) {}
 }

@@ -87,4 +87,31 @@ void main() {
     await saveUpdateDismissedTag(db, 'v0.1');
     expect(await loadUpdateDismissedTag(db), 'v0.1');
   });
+
+  test(
+    'a failed first check is not remembered, so the next open retries',
+    () async {
+      final failing = MockClient((request) async => throw Exception('offline'));
+      expect(await latestReleaseTag(db, failing, now), isNull);
+      expect(await loadUpdateCheckedAt(db), isNull);
+
+      var calls = 0;
+      final ok = MockClient((request) async {
+        calls++;
+        return http.Response(jsonEncode({'tag_name': 'v0.2'}), 200);
+      });
+      final tag = await latestReleaseTag(
+        db,
+        ok,
+        now.add(const Duration(minutes: 5)),
+      );
+      expect(tag, 'v0.2');
+      expect(calls, 1);
+    },
+  );
+
+  test('an HTTP error is not remembered either', () async {
+    await latestReleaseTag(db, clientReturning(500), now);
+    expect(await loadUpdateCheckedAt(db), isNull);
+  });
 }

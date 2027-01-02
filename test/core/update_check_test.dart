@@ -44,6 +44,28 @@ void main() {
       );
     });
 
+    test('same version: a higher build number in the tag is newer', () {
+      expect(
+        isUpdateAvailable(currentVersion: '0.1.0+1', latestTag: 'v0.1+2'),
+        isTrue,
+      );
+      expect(
+        isUpdateAvailable(currentVersion: '0.1.0+2', latestTag: 'v0.1+2'),
+        isFalse,
+      );
+      expect(
+        isUpdateAvailable(currentVersion: '0.1.0+3', latestTag: 'v0.1+2'),
+        isFalse,
+      );
+    });
+
+    test('a newer version wins over build numbers', () {
+      expect(
+        isUpdateAvailable(currentVersion: '0.1.0+9', latestTag: 'v0.2+1'),
+        isTrue,
+      );
+    });
+
     test('false when the tag is older', () {
       expect(
         isUpdateAvailable(currentVersion: '0.2.0+1', latestTag: 'v0.1'),

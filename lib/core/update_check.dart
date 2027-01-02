@@ -57,6 +57,13 @@ ReleaseVersion? parseAppVersion(String version) {
   return parseReleaseTag('v$name');
 }
 
+/// The build number after `+` in "0.0.0+2" or "v0.1+2", or 0 if absent.
+int parseBuildNumber(String version) {
+  final i = version.indexOf('+');
+  if (i < 0) return 0;
+  return int.tryParse(version.substring(i + 1)) ?? 0;
+}
+
 /// Whether [latestTag] names a release newer than [currentVersion]
 /// ("0.0.0+2" form). False for a dev build (empty [currentVersion]) or
 /// when either side doesn't parse.
@@ -66,9 +73,12 @@ bool isUpdateAvailable({
 }) {
   if (currentVersion.isEmpty || latestTag == null) return false;
   final current = parseAppVersion(currentVersion);
-  final latest = parseReleaseTag(latestTag);
+  final latest = parseReleaseTag(latestTag.split('+').first);
   if (current == null || latest == null) return false;
-  return latest.compareTo(current) > 0;
+  final byVersion = latest.compareTo(current);
+  if (byVersion != 0) return byVersion > 0;
+  // Same version: a higher build number (a tag like "v0.1+3") is newer.
+  return parseBuildNumber(latestTag) > parseBuildNumber(currentVersion);
 }
 
 /// How often to ask GitHub for the latest release.

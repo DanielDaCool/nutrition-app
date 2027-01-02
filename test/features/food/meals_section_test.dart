@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -159,7 +160,16 @@ void main() {
     (tester) async {
       tester0 = tester;
       await logKcal(300);
-      await tester.runAsync(() => repo.setFullyLogged(_day, true));
+      await tester.runAsync(
+        () => db
+            .into(db.dayStatuses)
+            .insert(
+              DayStatusesCompanion.insert(
+                dayKey: _day,
+                fullyLogged: const Value(true),
+              ),
+            ),
+      );
       await pumpSection(tester);
       expect(
         tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged,

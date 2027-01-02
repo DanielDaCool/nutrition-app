@@ -10,6 +10,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../app/providers.dart';
+import '../activity/activity_providers.dart';
+import '../activity/step_goal_providers.dart';
+import '../training/strava/strava_connection.dart';
+import '../training/training_background.dart';
 import 'data_import.dart';
 
 /// Opens the system file picker and returns the chosen file's text, or null
@@ -22,6 +26,12 @@ final pickBackupTextProvider = Provider<Future<String?> Function()>(
     if (file == null) return null;
     return utf8.decode(await file.readAsBytes());
   },
+);
+
+/// Re-registers or cancels the hourly Strava sync after a restore. Overridden
+/// in tests, where there is no WorkManager.
+final backgroundResyncProvider = Provider<BackgroundResync>(
+  (ref) => syncBackgroundJobWithConnection,
 );
 
 /// Runs the whole import, reporting problems in a snackbar. Returns true if
@@ -64,6 +74,20 @@ Future<bool> runImport(BuildContext context, WidgetRef ref) async {
     say("Couldn't restore the backup. Your data wasn't changed.");
     return false;
   }
+  await afterRestore(
+    db,
+    store: ref.read(stravaStoreProvider),
+    resync: ref.read(backgroundResyncProvider),
+  );
+  // Providers that read the database once keep the old device's values
+  // until told to reload (stream providers follow the tables on their own).
+  ref
+    ..invalidate(latestReleaseTagProvider)
+    ..invalidate(updateDismissedTagProvider)
+    ..invalidate(installHintDismissedAtProvider)
+    ..invalidate(stepGoalProvider)
+    ..invalidate(healthSyncProvider)
+    ..invalidate(stravaControllerProvider);
   say('Backup restored');
   return true;
 }
