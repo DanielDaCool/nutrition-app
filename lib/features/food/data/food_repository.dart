@@ -6,11 +6,21 @@ import 'package:drift/drift.dart';
 import '../../../core/day_key.dart';
 import '../../../data/db/database.dart';
 import '../../../domain/models.dart';
+import '../../targets/engine/engine.dart' show kMinLoggedDayKcal;
 import '../describe/builtin_foods.dart';
 import '../describe/describe_memory.dart';
 import '../nutrition_math.dart';
 import 'barcode_format.dart';
 import 'remote_food.dart';
+
+/// Outcome of [FoodRepository.setFullyLogged].
+enum SetFullyLoggedResult {
+  /// The day status was written.
+  saved,
+
+  /// Refused: less than [kMinLoggedDayKcal] is logged for that day.
+  tooLittleLogged,
+}
 
 /// One logged portion joined with its food, for the meals list.
 class LoggedItem {
@@ -647,15 +657,33 @@ class FoodRepository {
   // --------------------------------------------------------------- day status
 
   /// Marks [dayKey] as completely logged (or not). Only fully logged days
-  /// feed the calorie engine's intake estimate.
-  Future<void> setFullyLogged(String dayKey, bool fullyLogged) => _db
-      .into(_db.dayStatuses)
-      .insertOnConflictUpdate(
-        DayStatusesCompanion.insert(
-          dayKey: dayKey,
-          fullyLogged: Value(fullyLogged),
-        ),
-      );
+  /// feed the calorie engine's intake estimate. Marking a day complete with
+  /// less than [kMinLoggedDayKcal] logged is refused (returns
+  /// [SetFullyLoggedResult.tooLittleLogged], nothing is written): that is
+  /// almost certainly a day that isn't fully logged.
+  Future<SetFullyLoggedResult> setFullyLogged(
+    String dayKey,
+    bool fullyLogged,
+  ) async {
+    if (fullyLogged) {
+      final kcal = await _loggedKcal(dayKey);
+      if (kcal < kMinLoggedDayKcal) return SetFullyLoggedResult.tooLittleLogged;
+    }
+    await _db
+        .into(_db.dayStatuses)
+        .insertOnConflictUpdate(
+          DayStatusesCompanion.insert(
+            dayKey: dayKey,
+            fullyLogged: Value(fullyLogged),
+          ),
+        );
+    return SetFullyLoggedResult.saved;
+  }
+
+  Future<double> _loggedKcal(String dayKey) async {
+    final intake = await watchIntakeRange(dayKey, dayKey).first;
+    return intake.isEmpty ? 0 : intake.first.total.kcal;
+  }
 
   // ------------------------------------------------------------------ intake
 

@@ -11,6 +11,10 @@ const _checkedAtKey = 'app.updateCheckedAt';
 const _latestTagKey = 'app.updateLatestTag';
 const _dismissedTagKey = 'app.updateDismissedTag';
 
+/// Every `app.update*` row. A restore clears them so the banner and the
+/// once-a-day check start fresh for the restored data.
+const updateCheckKeys = [_checkedAtKey, _latestTagKey, _dismissedTagKey];
+
 const _releaseUrl =
     'https://api.github.com/repos/DanielDaCool/nutrition-app/releases/latest';
 const _userAgent =
@@ -56,6 +60,7 @@ Future<String?> latestReleaseTag(
     return cachedTag;
   }
   String? tag = cachedTag;
+  var succeeded = false;
   try {
     final response = await client
         .get(
@@ -70,20 +75,24 @@ Future<String?> latestReleaseTag(
       final body = jsonDecode(response.body);
       if (body is Map<String, dynamic> && body['tag_name'] is String) {
         tag = body['tag_name'] as String;
+        succeeded = true;
       }
     }
   } catch (_) {
-    // No connection, timeout, bad JSON: try again after the next interval.
+    // No connection, timeout, bad JSON: try again on the next open.
   }
-  await db.batch((b) {
-    b.insertAllOnConflictUpdate(db.keyValues, [
-      KeyValuesCompanion.insert(
-        key: _checkedAtKey,
-        value: now.toUtc().toIso8601String(),
-      ),
-      if (tag != null)
-        KeyValuesCompanion.insert(key: _latestTagKey, value: tag),
-    ]);
-  });
+  // Only a successful check is remembered, so one offline open doesn't
+  // block checking for a day.
+  if (succeeded) {
+    await db.batch((b) {
+      b.insertAllOnConflictUpdate(db.keyValues, [
+        KeyValuesCompanion.insert(
+          key: _checkedAtKey,
+          value: now.toUtc().toIso8601String(),
+        ),
+        KeyValuesCompanion.insert(key: _latestTagKey, value: tag!),
+      ]);
+    });
+  }
   return tag;
 }

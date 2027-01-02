@@ -9,13 +9,15 @@ import 'package:nutrition_app/features/settings/data_export.dart';
 import 'package:nutrition_app/features/settings/import_flow.dart';
 import 'package:nutrition_app/features/settings/settings_screen.dart';
 import 'package:nutrition_app/features/settings/setup_screen.dart';
+import 'package:nutrition_app/features/training/strava/strava_connection.dart';
+import 'package:nutrition_app/features/training/strava/strava_store.dart';
 
 import '../../helpers/test_db.dart';
 
 final now = DateTime(2026, 10, 6, 9);
 
 Future<void> settle(WidgetTester tester) async {
-  for (var i = 0; i < 5; i++) {
+  for (var i = 0; i < 15; i++) {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
   }
@@ -42,12 +44,18 @@ Future<List<String>> weighInDays(AppDatabase db) async => [
   for (final w in await db.select(db.weighIns).get()) w.dayKey,
 ];
 
+final resyncs = <Object?>[];
+
 Widget app(AppDatabase db, String? picked, {required Widget home}) =>
     ProviderScope(
       overrides: [
         databaseProvider.overrideWithValue(db),
         clockProvider.overrideWithValue(() => now),
         pickBackupTextProvider.overrideWithValue(() async => picked),
+        stravaStoreProvider.overrideWithValue(MemoryStravaStore()),
+        backgroundResyncProvider.overrideWithValue(
+          (db, {store}) async => resyncs.add(store),
+        ),
       ],
       child: MaterialApp(home: home),
     );
@@ -87,6 +95,35 @@ void main() {
 
     expect(find.text('Backup restored'), findsOneWidget);
     expect(await tester.runAsync(() => weighInDays(db)), ['2026-10-01']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a restore clears the update-dismissed flag and the Strava '
+      'flag that has no tokens on this phone', (tester) async {
+    final other = openTestDatabase();
+    final text = (await tester.runAsync(() async {
+      for (final kv in {
+        'training.stravaConnected': '1',
+        'app.updateDismissedTag': 'v9.9',
+      }.entries) {
+        await other
+            .into(other.keyValues)
+            .insert(KeyValuesCompanion.insert(key: kv.key, value: kv.value));
+      }
+      final t = jsonEncode(await exportAllTables(other, now: now));
+      await other.close();
+      return t;
+    }))!;
+    await tapImport(tester, text);
+    await tester.tap(find.byKey(const Key('confirmImport')));
+    await settle(tester);
+
+    final keys = (await tester.runAsync(
+      () async => [for (final r in await db.select(db.keyValues).get()) r.key],
+    ))!;
+    expect(keys, isNot(contains('app.updateDismissedTag')));
+    expect(keys, isNot(contains('training.stravaConnected')));
+    expect(resyncs, isNotEmpty, reason: 'background job re-evaluated');
     await tester.pumpWidget(const SizedBox());
   });
 

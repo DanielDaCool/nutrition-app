@@ -2,9 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../food/data/food_repository.dart' show SetFullyLoggedResult;
 import '../../food/food_providers.dart';
+import '../../targets/engine/engine.dart' show kMinLoggedDayKcal;
 
 /// Marks [dayKey] as fully logged and shows [message] with an Undo action.
+/// Under [kMinLoggedDayKcal] logged it refuses and says so instead.
 /// On failure shows a "Couldn't save that." snackbar with a retry instead of
 /// letting the error go unhandled; Undo failures retry the same way.
 Future<void> markDayComplete(
@@ -16,9 +19,22 @@ Future<void> markDayComplete(
   final messenger = ScaffoldMessenger.of(context);
   final repo = ref.read(foodRepositoryProvider);
 
+  void tooLittle() => messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(
+          'Log at least ${kMinLoggedDayKcal.round()} kcal before marking '
+          'this day complete.',
+        ),
+        persist: false,
+      ),
+    );
+
   Future<void> setFullyLogged(bool value, VoidCallback onRetry) async {
     try {
-      await repo.setFullyLogged(dayKey, value);
+      final result = await repo.setFullyLogged(dayKey, value);
+      if (result == SetFullyLoggedResult.tooLittleLogged) tooLittle();
     } catch (e, st) {
       debugPrint('Setting $dayKey fully-logged failed: $e\n$st');
       messenger.showSnackBar(
@@ -35,7 +51,11 @@ Future<void> markDayComplete(
   void markComplete() => setFullyLogged(true, markComplete);
 
   try {
-    await repo.setFullyLogged(dayKey, true);
+    final result = await repo.setFullyLogged(dayKey, true);
+    if (result == SetFullyLoggedResult.tooLittleLogged) {
+      tooLittle();
+      return;
+    }
   } catch (e, st) {
     debugPrint('Marking $dayKey complete failed: $e\n$st');
     messenger.showSnackBar(

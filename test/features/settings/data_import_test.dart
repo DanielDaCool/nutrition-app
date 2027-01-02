@@ -7,6 +7,7 @@ import 'package:nutrition_app/core/feature_choices_repository.dart';
 import 'package:nutrition_app/data/db/database.dart';
 import 'package:nutrition_app/features/settings/data_export.dart';
 import 'package:nutrition_app/features/settings/data_import.dart';
+import 'package:nutrition_app/features/training/strava/strava_store.dart';
 
 import '../../helpers/test_db.dart';
 
@@ -560,5 +561,81 @@ void main() {
     await expectLater(restoreExport(target, export), throwsA(anything));
     final days = await target.select(target.weighIns).get();
     expect(days.map((w) => w.dayKey), ['2026-01-01']);
+  });
+
+  test('a restore drops the other phone\'s update-check state', () async {
+    await seedEverything(source);
+    for (final k in [
+      'app.updateCheckedAt',
+      'app.updateLatestTag',
+      'app.updateDismissedTag',
+      'app.other',
+    ]) {
+      await source
+          .into(source.keyValues)
+          .insertOnConflictUpdate(
+            KeyValuesCompanion.insert(key: k, value: 'x'),
+          );
+    }
+    final export = parseExport(
+      await exportText(source),
+      currentSchemaVersion: target.schemaVersion,
+    );
+    await restoreExport(target, export);
+    final keys = [
+      for (final r in await target.select(target.keyValues).get()) r.key,
+    ];
+    expect(keys, contains('app.other'));
+    expect(keys, isNot(contains('app.updateCheckedAt')));
+    expect(keys, isNot(contains('app.updateLatestTag')));
+    expect(keys, isNot(contains('app.updateDismissedTag')));
+  });
+
+  test('afterRestore drops a Strava flag that has no tokens here', () async {
+    await target
+        .into(target.keyValues)
+        .insert(
+          KeyValuesCompanion.insert(
+            key: 'training.stravaConnected',
+            value: '1',
+          ),
+        );
+    await afterRestore(
+      target,
+      store: MemoryStravaStore(),
+      resync: (db, {store}) async {},
+    );
+    expect(
+      await (target.select(
+        target.keyValues,
+      )..where((k) => k.key.equals('training.stravaConnected'))).get(),
+      isEmpty,
+    );
+  });
+
+  test('afterRestore keeps the Strava flag when tokens exist', () async {
+    await target
+        .into(target.keyValues)
+        .insert(
+          KeyValuesCompanion.insert(
+            key: 'training.stravaConnected',
+            value: '1',
+          ),
+        );
+    final store = MemoryStravaStore();
+    await store.saveTokens(
+      StravaTokens(
+        accessToken: 'a',
+        refreshToken: 'r',
+        expiresAt: DateTime(2030),
+      ),
+    );
+    await afterRestore(target, store: store, resync: (db, {store}) async {});
+    expect(
+      await (target.select(
+        target.keyValues,
+      )..where((k) => k.key.equals('training.stravaConnected'))).get(),
+      hasLength(1),
+    );
   });
 }
