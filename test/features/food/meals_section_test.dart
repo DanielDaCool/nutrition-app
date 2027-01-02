@@ -16,6 +16,7 @@ const _day = '2026-09-25';
 void main() {
   late AppDatabase db;
   late FoodRepository repo;
+  late WidgetTester tester0;
 
   setUp(() {
     db = openTestDatabase();
@@ -94,17 +95,97 @@ void main() {
     // Day total: 441 kcal, 39 g protein.
     expect(find.text('441 kcal · P 39 g'), findsOneWidget);
     expect(find.text('Day fully logged'), findsOneWidget);
-    expect(find.text('Counts toward your weekly check-in'), findsOneWidget);
+    // 441 kcal is under the 800 kcal minimum, so the switch shows the hint.
+    expect(find.textContaining('Log at least 800 kcal'), findsOneWidget);
     await tearDownTree(tester);
   });
 
+  Future<void> logKcal(double kcal) async {
+    await tester0.runAsync(() async {
+      final f = await repo.createCustom(
+        CustomFoodInput(
+          name: 'Meal',
+          per100g: Macros(kcal: kcal, proteinG: 0, fatG: 0, carbsG: 0),
+        ),
+      );
+      await repo.logFood(
+        dayKey: _day,
+        meal: Meal.lunch,
+        foodId: f.id,
+        grams: 100,
+      );
+    });
+  }
+
   testWidgets('switch marks the day fully logged', (tester) async {
+    tester0 = tester;
+    await logKcal(1200);
     await pumpSection(tester);
     await tester.tap(find.byType(Switch));
     await settle(tester);
     final rows = await tester.runAsync(() => db.select(db.dayStatuses).get());
     expect(rows!.single.fullyLogged, isTrue);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    await tearDownTree(tester);
+  });
+
+  testWidgets('switch is disabled with a hint under 800 kcal', (tester) async {
+    tester0 = tester;
+    await logKcal(300);
+    await pumpSection(tester);
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged,
+      isNull,
+    );
+    expect(find.textContaining('Log at least 800 kcal'), findsOneWidget);
+    await tester.tap(find.byType(Switch), warnIfMissed: false);
+    await settle(tester);
+    final rows = await tester.runAsync(() => db.select(db.dayStatuses).get());
+    expect(rows, isEmpty);
+    await tearDownTree(tester);
+  });
+
+  testWidgets('switch is disabled on an empty day', (tester) async {
+    await pumpSection(tester);
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged,
+      isNull,
+    );
+    await tearDownTree(tester);
+  });
+
+  testWidgets(
+    'an already-logged day under 800 kcal can still be switched off',
+    (tester) async {
+      tester0 = tester;
+      await logKcal(300);
+      await tester.runAsync(() => repo.setFullyLogged(_day, true));
+      await pumpSection(tester);
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged,
+        isNotNull,
+      );
+      await tearDownTree(tester);
+    },
+  );
+
+  testWidgets('date picker for copying cannot pick the viewed day', (
+    tester,
+  ) async {
+    tester0 = tester;
+    await logKcal(100);
+    await pumpSection(tester);
+    await tester.tap(find.byKey(const Key('copy-day-menu')));
+    await settle(tester);
+    await tester.tap(find.text('Copy whole day from another day…'));
+    await settle(tester);
+    await tester.tap(find.text('25'), warnIfMissed: false);
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    final rows = await tester.runAsync(
+      () => db.select(db.foodLogEntries).get(),
+    );
+    expect(rows, hasLength(1));
     await tearDownTree(tester);
   });
 

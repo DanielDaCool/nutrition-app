@@ -186,11 +186,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           if (isToday && weight != null) weight,
           CalorieCard(dayKey: dayKey),
           if (!isToday && weight != null) weight,
+          // Right under the calories so it is seen without scrolling past the
+          // meals.
+          TodayWorkoutCard(dayKey: dayKey),
           MealsSection(dayKey: dayKey),
           // Steps and workouts come from Health Connect, which web lacks;
           // the gate is off there.
           if (showActivity) ActivityCard(dayKey: dayKey),
-          TodayWorkoutCard(dayKey: dayKey),
         ],
       ),
     );

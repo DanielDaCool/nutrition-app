@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../core/day_key.dart';
 import '../../../domain/models.dart';
+import '../../targets/engine/engine.dart' show kMinLoggedDayKcal;
 import '../data/food_repository.dart';
 import '../food_providers.dart';
 import '../screens/add_food_screen.dart';
@@ -49,6 +50,8 @@ class MealsSection extends ConsumerWidget {
     };
 
     final total = intake.value?.total;
+    final fullyLogged = intake.value?.fullyLogged ?? false;
+    final tooLittleToClose = (total?.kcal ?? 0) < kMinLoggedDayKcal;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -103,9 +106,13 @@ class MealsSection extends ConsumerWidget {
           const Divider(height: 1),
           SwitchListTile(
             title: const Text('Day fully logged'),
-            subtitle: const Text('Counts toward your weekly check-in'),
-            value: intake.value?.fullyLogged ?? false,
-            onChanged: intake.hasValue
+            subtitle: Text(
+              tooLittleToClose
+                  ? 'Log at least ${kMinLoggedDayKcal.round()} kcal to mark this day'
+                  : 'Counts toward your weekly check-in',
+            ),
+            value: fullyLogged,
+            onChanged: intake.hasValue && (!tooLittleToClose || fullyLogged)
                 ? (v) =>
                       ref.read(foodRepositoryProvider).setFullyLogged(dayKey, v)
                 : null,
@@ -265,7 +272,7 @@ class _CopyDayMenu extends ConsumerWidget {
           helpText: 'Copy day from',
           initialDate: DateTime(day.year, day.month, day.day - 1),
           firstDate: DateTime(day.year - 3),
-          lastDate: day,
+          lastDate: DateTime(day.year, day.month, day.day - 1),
         );
         if (picked == null || !context.mounted) return;
         await _copyFrom(context, ref, dayKeyOf(picked));
@@ -358,7 +365,7 @@ class _MealBlockState extends ConsumerState<_MealBlock> {
           helpText: 'Copy ${mealLabel(widget.meal)} from',
           initialDate: DateTime(day.year, day.month, day.day - 1),
           firstDate: DateTime(day.year - 3),
-          lastDate: day,
+          lastDate: DateTime(day.year, day.month, day.day - 1),
         );
         if (picked == null || !mounted) return;
         await _copyFrom(dayKeyOf(picked));

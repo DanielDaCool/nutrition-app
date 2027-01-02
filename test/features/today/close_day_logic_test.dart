@@ -28,6 +28,11 @@ void main() {
     expect(show(), isTrue);
   });
 
+  test('hidden while the day is under 800 kcal', () {
+    expect(show(today: intake(kcal: 799)), isFalse);
+    expect(show(today: intake(kcal: 800)), isTrue);
+  });
+
   test('hour boundary: 18:59 hides, 19:00 shows', () {
     expect(show(now: DateTime(2026, 9, 25, 18, 59)), isFalse);
     expect(show(now: DateTime(2026, 9, 25, 19)), isTrue);

@@ -510,6 +510,7 @@ class FoodRepository {
     required String toDay,
     required Meal toMeal,
   }) async {
+    if (fromDay == toDay && fromMeal == toMeal) return const [];
     final source =
         await (_db.select(_db.foodLogEntries)
               ..where(
@@ -536,6 +537,7 @@ class FoodRepository {
     required String fromDay,
     required String toDay,
   }) async {
+    if (fromDay == toDay) return const [];
     final source =
         await (_db.select(_db.foodLogEntries)
               ..where((t) => t.dayKey.equals(fromDay))

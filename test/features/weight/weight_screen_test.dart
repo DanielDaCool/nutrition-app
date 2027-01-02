@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nutrition_app/app/providers.dart';
 import 'package:nutrition_app/core/day_key.dart';
 import 'package:nutrition_app/data/db/database.dart';
+import 'package:nutrition_app/domain/models.dart' show TrendPoint;
 import 'package:nutrition_app/features/weight/weight_providers.dart';
 import 'package:nutrition_app/features/weight/weight_screen.dart';
 
@@ -258,6 +259,31 @@ void main() {
     expect(find.text('3.1 kg to goal'), findsOneWidget);
     expect(find.textContaining('smooths out daily ups and downs'), findsOne);
     expect(tester.takeException(), isNull);
+    await unmount(tester);
+  });
+
+  testWidgets('Retry reloads the trend as well as the weigh-ins', (
+    tester,
+  ) async {
+    await addWeighIn('2026-09-25', 81.1);
+    var trendBuilds = 0;
+    await pumpScreen(
+      tester,
+      extra: [
+        weightTrendProvider.overrideWith((ref) {
+          trendBuilds++;
+          if (trendBuilds == 1) {
+            return Stream<List<TrendPoint>>.error(StateError('boom'));
+          }
+          return Stream.value(const <TrendPoint>[]);
+        }),
+      ],
+    );
+    expect(find.text('Try again'), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await settle(tester);
+    expect(trendBuilds, 2);
+    expect(find.text('Try again'), findsNothing);
     await unmount(tester);
   });
 
