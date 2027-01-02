@@ -193,6 +193,103 @@ void main() {
     expect(f.paths, ['/api/v3/athlete/activities']);
   });
 
+  group('edits made on Strava', () {
+    Future<TrainingActivity> row(int id) => (db.select(
+      db.trainingActivities,
+    )..where((t) => t.id.equals(id))).getSingle();
+
+    test('a run whose distance or time changed is stored again', () async {
+      final f = _Fake(activities: [_run(1)]);
+      await syncFor(f).sync();
+      f.activities = [
+        {..._run(1), 'distance': 3100.0, 'moving_time': 1200, 'name': 'Edited'},
+      ];
+      f.paths.clear();
+      final r = await syncFor(f).sync();
+      expect(r.newActivities, 0);
+      final run = await row(1);
+      expect(run.distanceKm, closeTo(3.1, 1e-9));
+      expect(run.movingSeconds, 1200);
+      expect(run.name, 'Edited');
+      // list + stream for the changed run
+      expect(f.paths, [
+        '/api/v3/athlete/activities',
+        '/api/v3/activities/1/streams',
+      ]);
+    });
+
+    test('a renamed run is updated without any extra request', () async {
+      final f = _Fake(activities: [_run(1)]);
+      await syncFor(f).sync();
+      final before = await row(1);
+      f.activities = [
+        {
+          ..._run(1),
+          'name': 'Tempo',
+          'start_date_local': '2026-12-28T07:10:00Z',
+        },
+      ];
+      f.paths.clear();
+      await syncFor(f).sync();
+      final run = await row(1);
+      expect(run.name, 'Tempo');
+      expect(run.dayKey, '2026-12-28');
+      expect(run.zoneSecondsJson, before.zoneSecondsJson);
+      expect(f.paths, ['/api/v3/athlete/activities']);
+    });
+
+    test('a lift keeps its sets when only its name changed', () async {
+      final f = _Fake(activities: [_lift(2)]);
+      await syncFor(f).sync();
+      f.activities = [
+        {..._lift(2), 'name': 'Leg day'},
+      ];
+      f.paths.clear();
+      await syncFor(f).sync();
+      expect((await row(2)).name, 'Leg day');
+      expect(await db.select(db.liftSets).get(), hasLength(2));
+      expect(f.paths, ['/api/v3/athlete/activities']);
+    });
+
+    test(
+      'an activity Strava no longer lists is removed, older rows stay',
+      () async {
+        final f = _Fake(
+          activities: [
+            _run(1),
+            _lift(2),
+            _run(3, date: '2026-12-05T07:10:00Z'),
+          ],
+        );
+        await syncFor(f).sync();
+        expect(await db.select(db.trainingActivities).get(), hasLength(3));
+        // Run 1 and the lift were deleted on Strava; run 3 is older than the
+        // re-listed window (14 days before the last sync) so it is not listed.
+        f.activities = [];
+        await syncFor(f).sync();
+        final ids = (await db.select(db.trainingActivities).get())
+            .map((a) => a.id)
+            .toSet();
+        expect(ids, {3});
+        expect(await db.select(db.liftSets).get(), isEmpty);
+      },
+    );
+
+    test('nothing is removed when the list may be cut short', () async {
+      final f = _Fake(activities: [_run(1)]);
+      await syncFor(f).sync();
+      f.activities = [
+        for (var i = 10; i < 10 + 500; i++)
+          _run(i, date: '2026-12-20T07:10:00Z'),
+      ];
+      await syncFor(f, budget: 0).sync();
+      expect(
+        (await db.select(db.trainingActivities).get()).map((a) => a.id),
+        contains(1),
+      );
+    });
+  });
+
   test('a run that started 10 days before the newest one is still imported '
       'on the next sync, one 20 days before is not', () async {
     final f = _Fake(activities: [_run(1)]); // 2026-12-27

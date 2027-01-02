@@ -2,6 +2,7 @@
 // done status and the actions the screens call.
 
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -234,9 +235,18 @@ const minHealthConnectRun = Duration(minutes: 18);
 /// Whether one run counts as the planned run: its distance is at least
 /// [minPlannedRunKm]; with no distance, a Health Connect run must last at
 /// least [minHealthConnectRun] (a Strava run with no distance counts).
-bool runCountsAsPlanned(MergedRun r) {
+///
+/// With a [plannedKm] below the normal run length (a start under 6 km plans
+/// 2.5 or 1.5 km runs) the bar is 90% of it instead, never above
+/// [minPlannedRunKm].
+bool runCountsAsPlanned(MergedRun r, {double? plannedKm}) {
   final km = r.distanceKm;
-  if (km != null) return km >= minPlannedRunKm;
+  if (km != null) {
+    final bar = plannedKm == null
+        ? minPlannedRunKm
+        : math.min(minPlannedRunKm, plannedKm * 0.9);
+    return km >= bar;
+  }
   if (r.source == RunSource.strava) return true;
   return Duration(seconds: r.movingSeconds) >= minHealthConnectRun;
 }
@@ -253,8 +263,9 @@ bool runCountsAsPlanned(MergedRun r) {
 DayDone dayDoneFor(
   String dayKey,
   List<TrainingActivity> activities,
-  List<WorkoutSummary> workouts,
-) {
+  List<WorkoutSummary> workouts, {
+  double? plannedRunKm,
+}) {
   var lift = false;
   final stravaRuns = <MergedRun>[];
   final hcRuns = <MergedRun>[];
@@ -290,7 +301,10 @@ DayDone dayDoneFor(
       lift = true;
     }
   }
-  final run = mergeRuns(stravaRuns, hcRuns).any(runCountsAsPlanned);
+  final run = mergeRuns(
+    stravaRuns,
+    hcRuns,
+  ).any((r) => runCountsAsPlanned(r, plannedKm: plannedRunKm));
   return DayDone(run: run, lift: lift);
 }
 
@@ -410,6 +424,7 @@ final trainingViewProvider = Provider<AsyncValue<TrainingView>>((ref) {
         d.dayKey,
         activities,
         hcDays[d.dayKey]?.workouts ?? const [],
+        plannedRunKm: plannedRunKmOf(d.sessions),
       );
     }
   }
@@ -491,7 +506,7 @@ class TrainingPlanActions {
   }
 
   Future<void> setEndDate(String dayKey) async {
-    await saveEndDate(_db, dayKey);
+    await saveEndDate(_db, dayKey, today: dayKeyOf(_now));
     await _changed();
   }
 
@@ -501,7 +516,7 @@ class TrainingPlanActions {
   }
 
   Future<void> setStartKm(double? km) async {
-    await saveStartKm(_db, km);
+    await saveStartKm(_db, km, today: dayKeyOf(_now));
     await _changed();
   }
 

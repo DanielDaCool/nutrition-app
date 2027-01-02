@@ -1,6 +1,8 @@
 // Reads and writes the training plan: the regular week and plan settings
 // (KeyValues, keys `training.*`) and one-week overrides (TrainingOverrides).
 
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../core/day_key.dart';
@@ -18,6 +20,7 @@ class TrainingSettings {
     required this.timeTrial,
     required this.startKm,
     required this.notifyTime,
+    this.paramsHistory = const [],
   });
 
   final RegularWeekHistory week;
@@ -29,12 +32,40 @@ class TrainingSettings {
   final double? startKm;
   final String notifyTime;
 
-  PlanConfig config(double effectiveStartKm) => PlanConfig(
-    startKm: effectiveStartKm,
-    endDayKey: endDayKey,
-    style: style,
-    timeTrial: timeTrial,
-  );
+  /// Earlier start km / end dates (see [TrainingKeys.planParamsHistory]).
+  final List<PlanParams> paramsHistory;
+
+  PlanConfig config(double effectiveStartKm) {
+    // History that doesn't end in today's values is stale (the values were
+    // changed some other way): ignore it.
+    final last = paramsHistory.isEmpty ? null : paramsHistory.last;
+    final usable =
+        last != null &&
+        last.startKm == effectiveStartKm &&
+        last.endDayKey == endDayKey;
+    return PlanConfig(
+      startKm: effectiveStartKm,
+      endDayKey: endDayKey,
+      style: style,
+      timeTrial: timeTrial,
+      history: usable ? paramsHistory : const [],
+    );
+  }
+
+  static List<PlanParams> parseParamsHistory(String? text) {
+    if (text == null) return const [];
+    try {
+      final j = jsonDecode(text);
+      if (j is! List) return const [];
+      final out = [
+        for (final e in j)
+          if (PlanParams.fromJson(e) != null) PlanParams.fromJson(e)!,
+      ]..sort((a, b) => a.from.compareTo(b.from));
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
 
   static TrainingSettings parse(Map<String, String> kv) {
     final style = PlanStyle.values.where(
@@ -60,6 +91,7 @@ class TrainingSettings {
       notifyTime: notify != null && RegExp(r'^\d\d:\d\d$').hasMatch(notify)
           ? notify
           : '07:00',
+      paramsHistory: parseParamsHistory(kv[TrainingKeys.planParamsHistory]),
     );
   }
 }
@@ -100,16 +132,76 @@ Future<void> writeRegularWeek(
 Future<void> savePlanStyle(AppDatabase db, PlanStyle style) =>
     writeTrainingKey(db, TrainingKeys.planStyle, style.name);
 
-Future<void> saveEndDate(AppDatabase db, String dayKey) =>
-    writeTrainingKey(db, TrainingKeys.endDate, dayKey);
+/// Saves the end date. With [today], weeks that started before this week
+/// keep the end date they had (only this week on is planned with the new one).
+Future<void> saveEndDate(AppDatabase db, String dayKey, {String? today}) =>
+    db.transaction(() async {
+      final old = await readTrainingSettings(db);
+      await writeTrainingKey(db, TrainingKeys.endDate, dayKey);
+      if (today != null) {
+        await _recordParams(
+          db,
+          old,
+          today: today,
+          startKm: old.startKm ?? defaultStartKm,
+          endDayKey: dayKey,
+        );
+      }
+    });
 
 Future<void> saveTimeTrial(AppDatabase db, bool on) =>
     writeTrainingKey(db, TrainingKeys.timeTrial, on ? '1' : '0');
 
-/// Null clears the typed value (back to the default start km).
-Future<void> saveStartKm(AppDatabase db, double? km) => km == null
-    ? deleteTrainingKey(db, TrainingKeys.startKm)
-    : writeTrainingKey(db, TrainingKeys.startKm, km.toString());
+/// Null clears the typed value (back to the default start km). With [today],
+/// weeks that started before this week keep the start km they had; this week
+/// on uses the new one as its base.
+Future<void> saveStartKm(AppDatabase db, double? km, {String? today}) =>
+    db.transaction(() async {
+      final old = await readTrainingSettings(db);
+      if (km == null) {
+        await deleteTrainingKey(db, TrainingKeys.startKm);
+      } else {
+        await writeTrainingKey(db, TrainingKeys.startKm, km.toString());
+      }
+      if (today != null) {
+        await _recordParams(
+          db,
+          old,
+          today: today,
+          startKm: km ?? defaultStartKm,
+          endDayKey: old.endDayKey,
+        );
+      }
+    });
+
+/// Appends "from this week on: [startKm], [endDayKey]" to the history, first
+/// seeding it with the values in force before the change.
+Future<void> _recordParams(
+  AppDatabase db,
+  TrainingSettings old, {
+  required String today,
+  required double startKm,
+  required String endDayKey,
+}) async {
+  final before = old.startKm ?? defaultStartKm;
+  var history = old.paramsHistory;
+  final last = history.isEmpty ? null : history.last;
+  final stale =
+      last == null || last.startKm != before || last.endDayKey != old.endDayKey;
+  if (stale) history = [PlanParams('0000-00-00', before, old.endDayKey)];
+  final from = weekStartOf(today);
+  final next = [
+    for (final p in history)
+      if (p.from.compareTo(from) < 0) p,
+  ];
+  if (next.isEmpty) next.add(PlanParams('0000-00-00', before, old.endDayKey));
+  next.add(PlanParams(from, startKm, endDayKey));
+  await writeTrainingKey(
+    db,
+    TrainingKeys.planParamsHistory,
+    jsonEncode([for (final p in next) p.toJson()]),
+  );
+}
 
 Future<void> saveNotifyTime(AppDatabase db, String hhmm) =>
     writeTrainingKey(db, TrainingKeys.notifyTime, hhmm);

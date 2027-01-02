@@ -175,6 +175,59 @@ void main() {
     },
   );
 
+  group('changing start km or end date mid-plan', () {
+    Future<List<double>> weekKms() async {
+      final s = await readTrainingSettings(db);
+      final c = s.config(s.startKm ?? defaultStartKm);
+      return [for (final t in weekTargets(c)) t.km];
+    }
+
+    test('start km changed in week 3: weeks 1-2 unchanged', () async {
+      await saveStartKm(db, 10, today: '2026-12-27');
+      final before = await weekKms();
+      await saveStartKm(db, 20, today: '2027-01-12'); // Tuesday of week 3
+      final after = await weekKms();
+      expect(after[0], before[0]);
+      expect(after[1], before[1]);
+      expect(after[2], 20);
+      expect(after[4], closeTo(22, 1e-9));
+      // Changing again in the same week replaces that entry only.
+      await saveStartKm(db, 16, today: '2027-01-13');
+      final again = await weekKms();
+      expect(again.take(2), before.take(2));
+      expect(again[2], 16);
+    });
+
+    test('end date moved: finished weeks keep their targets', () async {
+      final before = await weekKms();
+      await saveEndDate(db, '2027-04-24', today: '2027-04-01');
+      final after = await weekKms();
+      expect(after.length, 17);
+      expect(after.take(13), before.take(13));
+    });
+
+    test(
+      'history is ignored when the stored values were changed elsewhere',
+      () async {
+        await saveStartKm(db, 10, today: '2026-12-27');
+        await saveStartKm(db, 20, today: '2027-01-12');
+        await saveStartKm(db, 8); // no history update
+        final after = await weekKms();
+        expect(after.first, 8);
+      },
+    );
+
+    test('the actions record the change for the current week', () async {
+      final c = container(db);
+      final a = c.read(trainingPlanActionsProvider);
+      await a.setStartKm(10);
+      await a.setStartKm(20); // _now is in week 2
+      final kms = await weekKms();
+      expect(kms[0], 6, reason: 'week 1 keeps the default it had');
+      expect(kms[1], 20);
+    });
+  });
+
   group('training view', () {
     Future<TrainingView> view(ProviderContainer c) async {
       final sub = c.listen(trainingViewProvider, (_, _) {});

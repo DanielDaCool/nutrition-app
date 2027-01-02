@@ -222,7 +222,8 @@ class _DayRow extends StatelessWidget {
                 for (final s in day.sessions)
                   InkWell(
                     key: Key('session-${s.id}'),
-                    onTap: past ? null : () => onTap(s),
+                    // A missed session of a past day can still be moved or skipped.
+                    onTap: past && view.isDone(s) ? null : () => onTap(s),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
@@ -301,9 +302,7 @@ Future<void> _sessionActions(
         children: [
           ListTile(
             title: Text(s.heading),
-            subtitle: Text(
-              'Applies to ${_dayLabel(s.plannedDayKey)}, this week only',
-            ),
+            subtitle: Text('Applies to ${_dayLabel(s.plannedDayKey)}'),
           ),
           ListTile(
             key: const Key('actionMove'),
@@ -311,12 +310,13 @@ Future<void> _sessionActions(
             title: const Text('Move to another day'),
             onTap: () => Navigator.pop(context, 'move'),
           ),
-          ListTile(
-            key: const Key('actionSwap'),
-            leading: const Icon(Icons.swap_horiz),
-            title: const Text('Swap with another day'),
-            onTap: () => Navigator.pop(context, 'swap'),
-          ),
+          if (s.dayKey.compareTo(view.today) >= 0)
+            ListTile(
+              key: const Key('actionSwap'),
+              leading: const Icon(Icons.swap_horiz),
+              title: const Text('Swap with another day'),
+              onTap: () => Navigator.pop(context, 'swap'),
+            ),
           ListTile(
             key: const Key('actionSkip'),
             leading: const Icon(Icons.skip_next_outlined),
@@ -341,10 +341,14 @@ Future<void> _sessionActions(
     case 'undo':
       await actions.undo(s.plannedDayKey);
     case 'move' || 'swap':
+      // Swap stays inside this week; a session can move to any day from
+      // today to the end of the plan.
+      final lastDay = choice == 'move'
+          ? view.config.endDayKey
+          : view.week.days.last.dayKey;
       final targets = [
-        for (final d in view.week.days)
-          if (d.dayKey != s.dayKey && d.dayKey.compareTo(view.today) >= 0)
-            d.dayKey,
+        for (var d = view.today; d.compareTo(lastDay) <= 0; d = addDays(d, 1))
+          if (d != s.dayKey) d,
       ];
       final to = await showDialog<String>(
         context: context,

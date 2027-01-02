@@ -120,7 +120,12 @@ Future<bool> runNotifyCheck(
           activityType: w.activityType,
         ),
     ];
-    final done = dayDoneFor(today, acts, works);
+    final done = dayDoneFor(
+      today,
+      acts,
+      works,
+      plannedRunKm: plannedRunKmOf(sessions),
+    );
     final manual = await readSessionOverrides(db);
     if (sessions.isNotEmpty &&
         sessions.every((s) => manual[s.id] ?? sessionDone(s, done))) {

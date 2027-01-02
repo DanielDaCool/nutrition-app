@@ -57,7 +57,8 @@ class StravaSync {
 
   /// Each sync re-lists this many days before the newest one it has seen, so a
   /// run that reaches Strava late (watch synced days later) is still picked up.
-  /// Activities already stored are skipped, so the overlap only costs list calls.
+  /// Activities already stored are only updated when their list data changed
+  /// (a run re-fetches its heart rate only when its distance or time did).
   static const syncOverlapDays = 14;
 
   /// Activities per list request, and how many pages one sync reads.
@@ -190,7 +191,17 @@ class StravaSync {
           kind == TrainingActivityKind.lift &&
           !withSets.contains(id) &&
           started.difference(_start(a)) < liftRetryWindow;
-      if (existing != null && !retryLift) continue;
+      if (existing != null && !retryLift) {
+        // Already stored: follow edits made on Strava.
+        if (!_differs(existing, a, kind)) continue;
+        final heavy =
+            kind == TrainingActivityKind.run &&
+            (_distanceChanged(existing, a) || _secondsChanged(existing, a));
+        if (!heavy) {
+          await _updateListData(existing, a, kind);
+          continue;
+        }
+      }
       if (budget == 0) {
         more = true;
         break;
@@ -203,7 +214,86 @@ class StravaSync {
       }
       if (existing == null) added++;
     }
+
+    // Activities Strava no longer lists inside the window that was listed
+    // (deleted or changed to another sport there). Only when the whole window
+    // was read, and never rows older than the window.
+    final listedAll = listed.length < maxListPages * listPageSize;
+    if (listedAll) {
+      final keep = {for (final a in wanted) (a['id'] as num).toInt()};
+      final gone = [
+        for (final r in stored.values)
+          if (!keep.contains(r.id) &&
+              !r.startTime.isBefore(after) &&
+              !r.startTime.isAfter(started))
+            r.id,
+      ];
+      if (gone.isNotEmpty) {
+        await db.transaction(() async {
+          await (db.delete(
+            db.liftSets,
+          )..where((t) => t.activityId.isIn(gone))).go();
+          await (db.delete(
+            db.trainingActivities,
+          )..where((t) => t.id.isIn(gone))).go();
+        });
+      }
+    }
     return StravaSyncResult(newActivities: added, moreToFetch: more);
+  }
+
+  bool _distanceChanged(TrainingActivity e, Map<String, dynamic> a) {
+    final meters = (a['distance'] as num?)?.toDouble();
+    final km = meters == null ? null : meters / 1000;
+    if (km == null || e.distanceKm == null) return km != e.distanceKm;
+    return (km - e.distanceKm!).abs() > 1e-6;
+  }
+
+  bool _secondsChanged(TrainingActivity e, Map<String, dynamic> a) =>
+      ((a['moving_time'] as num?)?.toInt() ?? 0) != e.movingSeconds;
+
+  /// Whether the list data differs from the stored row.
+  bool _differs(
+    TrainingActivity e,
+    Map<String, dynamic> a,
+    TrainingActivityKind kind,
+  ) =>
+      (kind == TrainingActivityKind.run && _distanceChanged(e, a)) ||
+      _secondsChanged(e, a) ||
+      e.name != ((a['name'] as String?) ?? '') ||
+      !e.startTime.isAtSameMomentAs(_start(a)) ||
+      e.dayKey != _dayKey(a);
+
+  /// Copies the list fields onto the stored row without any extra request
+  /// (heart rate, zones and lift sets stay as they are).
+  Future<void> _updateListData(
+    TrainingActivity e,
+    Map<String, dynamic> a,
+    TrainingActivityKind kind,
+  ) async {
+    final dayKey = _dayKey(a);
+    final meters = (a['distance'] as num?)?.toDouble();
+    await db.transaction(() async {
+      await (db.update(
+        db.trainingActivities,
+      )..where((t) => t.id.equals(e.id))).write(
+        TrainingActivitiesCompanion(
+          dayKey: Value(dayKey),
+          startTime: Value(_start(a)),
+          name: Value((a['name'] as String?) ?? ''),
+          movingSeconds: Value((a['moving_time'] as num?)?.toInt() ?? 0),
+          distanceKm: Value(
+            kind == TrainingActivityKind.run && meters != null
+                ? meters / 1000
+                : e.distanceKm,
+          ),
+        ),
+      );
+      if (dayKey != e.dayKey) {
+        await (db.update(db.liftSets)..where((t) => t.activityId.equals(e.id)))
+            .write(LiftSetsCompanion(dayKey: Value(dayKey)));
+      }
+    });
   }
 
   DateTime _start(Map<String, dynamic> a) =>

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nutrition_app/core/day_key.dart';
 import 'package:nutrition_app/features/training/plan_logic.dart';
 
 List<double> kms(PlanConfig c) => [for (final t in weekTargets(c)) t.km];
@@ -257,14 +258,22 @@ void main() {
       expect(p.days[1].sessions.single.title, 'Legs');
     });
 
-    test('an override pointing outside the week is ignored', () {
-      final p = plan(
-        '2026-12-27',
-        overrides: const [
-          DayOverride('2026-12-30', OverrideKind.move, '2027-01-04'),
-        ],
-      );
-      expect(p.days[3].sessions.single.title, 'Long run');
+    test('a move to a day of the next week shows there, not here', () {
+      const o = [DayOverride('2026-12-30', OverrideKind.move, '2027-01-04')];
+      final here = plan('2026-12-27', overrides: o);
+      expect(here.days[3].sessions, isEmpty);
+      final next = plan('2027-01-03', overrides: o);
+      final mon = next.days[1].sessions;
+      final run = mon.firstWhere((s) => s.isRun);
+      expect(run.moved, isTrue);
+      expect(run.plannedDayKey, '2026-12-30');
+      expect(run.run!.distanceKm, 6, reason: 'keeps its own week target');
+    });
+
+    test('a past session can be moved onto today', () {
+      const o = [DayOverride('2026-12-30', OverrideKind.move, '2027-01-05')];
+      final p = plan('2027-01-03', overrides: o);
+      expect(p.days[2].sessions.any((s) => s.isRun && s.moved), isTrue);
     });
 
     test('warnings: a run the day before legs', () {
@@ -359,6 +368,64 @@ void main() {
       final h3 = h2.saved(from: '2027-01-20', week: mine, lifts: ['Push']);
       expect(h3.weekFor('2027-01-15'), other);
       expect(h3.weekFor('2027-01-20'), mine);
+    });
+  });
+
+  group('changing the plan keeps weeks that already started', () {
+    const start = '2026-12-27';
+    // Sundays of weeks 1..4
+    String wk(int n) => addDays(start, 7 * (n - 1));
+
+    test('start km changed in week 3: weeks 1-2 keep the old base', () {
+      final before = kms(const PlanConfig(startKm: 10));
+      final c = PlanConfig(
+        startKm: 20,
+        history: [
+          PlanParams('0000-00-00', 10, defaultPlanEndDayKey),
+          PlanParams(wk(3), 20, defaultPlanEndDayKey),
+        ],
+      );
+      final after = kms(c);
+      expect(after[0], before[0]);
+      expect(after[1], before[1]);
+      expect(after[2], closeTo(20, 1e-9), reason: 'new base from week 3');
+      expect(after[3], closeTo(20 * 0.75, 1e-9), reason: 'lighter week 4');
+      expect(after[4], closeTo(20 * 1.1, 1e-9));
+    });
+
+    test('end date moved later in week 14: finished weeks are unchanged', () {
+      final old = weekTargets(const PlanConfig());
+      final c = PlanConfig(
+        endDayKey: '2027-04-24',
+        history: [
+          PlanParams('0000-00-00', 6, defaultPlanEndDayKey),
+          PlanParams(wk(14), 6, '2027-04-24'),
+        ],
+      );
+      final t = weekTargets(c);
+      expect(t.length, 17);
+      for (var i = 0; i < 13; i++) {
+        expect(t[i].km, old[i].km);
+        expect(t[i].last, old[i].last);
+      }
+      expect(t[16].last, isTrue);
+      expect(t[14].last, isFalse, reason: 'old final week is a normal week');
+    });
+
+    test(
+      'without history the new value rewrites every week (old behaviour)',
+      () {
+        expect(kms(const PlanConfig(startKm: 20)).first, 20);
+      },
+    );
+  });
+
+  group('done bar for short planned runs', () {
+    // lives in day_done_test.dart; here only the plan side
+    test('the smallest planned run of a day sets the bar', () {
+      final p = plan('2026-12-27', config: const PlanConfig(startKm: 4));
+      final km = plannedRunKmOf(p.sessions);
+      expect(km, 1.5);
     });
   });
 
